@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nordl globe prototype</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #05080f; color: #e7ecf1; overflow: hidden; }
+    header { position: absolute; z-index: 2; left: 0; right: 0; padding: 0.75rem 1rem; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; background: linear-gradient(#0b1220ee, transparent); }
+    h1 { font-size: 1rem; margin: 0; }
+    .meta { opacity: 0.75; font-size: 0.85rem; }
+    a { color: #7fdbff; }
+    button, input { font: inherit; }
+    button { background: #1d4f91; color: #fff; border: 0; border-radius: 6px; padding: 0.35rem 0.7rem; cursor: pointer; }
+    input[type=text] { background: #1a2330; color: inherit; border: 1px solid #314256; border-radius: 6px; padding: 0.35rem 0.5rem; min-width: 160px; }
+    #status { font-size: 0.8rem; opacity: 0.85; }
+    #hud { position: absolute; right: 1rem; top: 4rem; width: 260px; background: #0f1724cc; border: 1px solid #243041; border-radius: 10px; padding: 0.75rem; font-size: 0.85rem; line-height: 1.4; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>Nordl globe</h1>
+    <span class="meta">prototype · layer + placement · Live/Intelligence path</span>
+    <a href="index.html">planar2d</a>
+    <a href="scene3d.html">scene3d</a>
+    <input type="text" id="apiBase" value="http://127.0.0.1:8765" />
+    <button type="button" id="fromApi">Load demo-combined-v0</button>
+    <input type="file" id="file" accept="application/json,.json" />
+    <span id="status">Load a layer with placement</span>
+  </header>
+  <div id="hud">Uses document <code>placement</code> to put local metric points on the sphere. Demo anchors are synthetic. Production Live/Intelligence keep richer basemaps; this is the shared data path.</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const status = document.getElementById('status');
+    const R = 100;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x05080f);
+    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 2000);
+    camera.position.set(0, 40, 260);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(devicePixelRatio);
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const light = new THREE.DirectionalLight(0xffffff, 0.9);
+    light.position.set(5, 3, 5);
+    scene.add(light);
+
+    const earth = new THREE.Mesh(
+      new THREE.SphereGeometry(R, 64, 48),
+      new THREE.MeshStandardMaterial({ color: 0x1a3350, roughness: 0.9, metalness: 0.1 })
+    );
+    scene.add(earth);
+    const grid = new THREE.Mesh(
+      new THREE.SphereGeometry(R + 0.2, 36, 24),
+      new THREE.MeshBasicMaterial({ color: 0x2a4a6a, wireframe: true, transparent: true, opacity: 0.15 })
+    );
+    scene.add(grid);
+
+    let markers = new THREE.Group();
+    scene.add(markers);
+
+    function clearMarkers() {
+      scene.remove(markers);
+      markers.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
+      markers = new THREE.Group();
+      scene.add(markers);
+    }
+
+    function lonLatToVec(lon, lat, alt = 0) {
+      const phi = (90 - lat) * Math.PI / 180;
+      const theta = (lon + 180) * Math.PI / 180;
+      const r = R + alt;
+      return new THREE.Vector3(
+        -r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi),
+        r * Math.sin(phi) * Math.sin(theta)
+      );
+    }
+
+    // Same small-site formula as placement.py (equirectangular)
+    function localToLonLat(placement, x, y) {
+      const EARTH = 6371000;
+      const h = (placement.heading_deg || 0) * Math.PI / 180;
+      const east = x * Math.cos(h) + y * Math.sin(h);
+      const north = -x * Math.sin(h) + y * Math.cos(h);
+      const lat0 = placement.lat_deg * Math.PI / 180;
+      const dlat = north / EARTH;
+      const dlon = east / (EARTH * Math.max(1e-12, Math.cos(lat0)));
+      return {
+        lon: placement.lon_deg + dlon * 180 / Math.PI,
+        lat: placement.lat_deg + dlat * 180 / Math.PI,
+      };
+    }
+
+    function addMarker(lon, lat, color) {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(1.2, 12, 10),
+        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 })
+      );
+      m.position.copy(lonLatToVec(lon, lat, 1.5));
+      markers.add(m);
+    }
+
+    function addArc(lon1, lat1, lon2, lat2, color) {
+      const a = lonLatToVec(lon1, lat1, 1);
+      const b = lonLatToVec(lon2, lat2, 1);
+      const mid = a.clone().add(b).normalize().multiplyScalar(R * 1.08);
+      const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+      const pts = curve.getPoints(24);
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      markers.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 })));
+    }
+
+    function loadDoc(doc) {
+      clearMarkers();
+      const placement = doc.placement || (doc.domain && doc.domain.placement);
+      if (!placement || placement.lat_deg == null) {
+        status.textContent = 'No placement on document — globe needs lon/lat anchor';
+        return;
+      }
+      let n = 0;
+      for (const layer of doc.layers || []) {
+        const color = (layer.style_hint && layer.style_hint.color) || '#3dd6c6';
+        for (const f of layer.features || []) {
+          const g = f.geometry || {};
+          if (g.type === 'point') {
+            const { lon, lat } = localToLonLat(placement, g.coordinates[0], g.coordinates[1]);
+            addMarker(lon, lat, color);
+            n++;
+          }
+          if (g.type === 'line' && g.coordinates && g.coordinates.length >= 2) {
+            for (let i = 0; i < g.coordinates.length - 1; i++) {
+              const a = localToLonLat(placement, g.coordinates[i][0], g.coordinates[i][1]);
+              const b = localToLonLat(placement, g.coordinates[i + 1][0], g.coordinates[i + 1][1]);
+              addArc(a.lon, a.lat, b.lon, b.lat, color);
+            }
+          }
+          if (g.type === 'network') {
+            const nodes = Object.fromEntries((g.nodes || []).map(node => [node.id, node]));
+            for (const node of g.nodes || []) {
+              const { lon, lat } = localToLonLat(placement, node.coordinates[0], node.coordinates[1]);
+              addMarker(lon, lat, node.kind === 'source' ? '#2ecc71' : node.kind === 'load' ? '#e74c3c' : color);
+              n++;
+            }
+            for (const e of g.edges || []) {
+              const na = nodes[e.from], nb = nodes[e.to];
+              if (!na || !nb) continue;
+              const a = localToLonLat(placement, na.coordinates[0], na.coordinates[1]);
+              const b = localToLonLat(placement, nb.coordinates[0], nb.coordinates[1]);
+              addArc(a.lon, a.lat, b.lon, b.lat, color);
+            }
+          }
+        }
+      }
+      // Look toward anchor
+      const focus = lonLatToVec(placement.lon_deg, placement.lat_deg, 0);
+      controls.target.copy(focus.multiplyScalar(0.15));
+      status.textContent = `${doc.title || doc.id} · ${n} points · anchor ${placement.lat_deg}, ${placement.lon_deg} (demo)`;
+    }
+
+    document.getElementById('file').addEventListener('change', async (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      try { loadDoc(JSON.parse(await f.text())); }
+      catch (e) { status.textContent = 'Parse error'; }
+    });
+    document.getElementById('fromApi').addEventListener('click', async () => {
+      const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+      try {
+        const res = await fetch(base + '/api/layers/demo-combined-v0');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        loadDoc(await res.json());
+      } catch (e) { status.textContent = String(e); }
+    });
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    (function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    })();
+  </script>
+</body>
+</html>
