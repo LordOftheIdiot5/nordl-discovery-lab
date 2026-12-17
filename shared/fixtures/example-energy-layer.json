@@ -1,0 +1,113 @@
+{
+  "schema": "nordl.layer.v0",
+  "id": "example-energy-overlay",
+  "title": "Synthetic distribution feeder demo",
+  "domain": {
+    "kind": "local_metric",
+    "unit": "m",
+    "axis": "x_east_y_north",
+    "crs": null,
+    "origin_note": "Synthetic local domain for dashboard / GeoEngine demos"
+  },
+  "source": "synthetic fixture",
+  "license": "original",
+  "layers": [
+    {
+      "id": "feeders",
+      "title": "11 kV feeders",
+      "type": "line",
+      "source": "synthetic fixture",
+      "license": "original",
+      "style_hint": { "color": "#e67e22", "width": 2 },
+      "features": [
+        {
+          "id": "feeder-main",
+          "geometry": {
+            "type": "line",
+            "coordinates": [[0, 0], [50, 0], [100, 20]]
+          },
+          "properties": { "voltage_kv": 11, "conductor": "demo" },
+          "source": "synthetic fixture",
+          "license": "original"
+        },
+        {
+          "id": "feeder-branch",
+          "geometry": {
+            "type": "line",
+            "coordinates": [[50, 0], [100, -20]]
+          },
+          "properties": { "voltage_kv": 11, "conductor": "demo" },
+          "source": "synthetic fixture",
+          "license": "original"
+        }
+      ]
+    },
+    {
+      "id": "equipment",
+      "title": "Transformers and loads",
+      "type": "point",
+      "source": "synthetic fixture",
+      "license": "original",
+      "style_hint": { "color": "#2980b9" },
+      "features": [
+        {
+          "id": "src",
+          "geometry": { "type": "point", "coordinates": [0, 0] },
+          "properties": { "label": "Source", "kind": "source" },
+          "source": "synthetic fixture",
+          "license": "original"
+        },
+        {
+          "id": "tx1",
+          "geometry": { "type": "point", "coordinates": [50, 0] },
+          "properties": { "label": "Transformer 1", "kind": "transformer", "rating_kva": 500 },
+          "source": "synthetic fixture",
+          "license": "original"
+        },
+        {
+          "id": "load_a",
+          "geometry": { "type": "point", "coordinates": [100, 20] },
+          "properties": { "label": "Load A", "kind": "load" },
+          "source": "synthetic fixture",
+          "license": "original"
+        },
+        {
+          "id": "load_b",
+          "geometry": { "type": "point", "coordinates": [100, -20] },
+          "properties": { "label": "Load B", "kind": "load" },
+          "source": "synthetic fixture",
+          "license": "original"
+        }
+      ]
+    },
+    {
+      "id": "connectivity",
+      "title": "Demo network graph",
+      "type": "network",
+      "source": "synthetic fixture",
+      "license": "original",
+      "features": [
+        {
+          "id": "dist-net-1",
+          "geometry": {
+            "type": "network",
+            "nodes": [
+              { "id": "src", "coordinates": [0, 0], "kind": "source", "properties": {} },
+              { "id": "tx1", "coordinates": [50, 0], "kind": "transformer", "properties": { "rating_kva": 500 } },
+              { "id": "load_a", "coordinates": [100, 20], "kind": "load", "properties": {} },
+              { "id": "load_b", "coordinates": [100, -20], "kind": "load", "properties": {} }
+            ],
+            "edges": [
+              { "id": "e1", "from": "src", "to": "tx1", "properties": { "voltage_kv": 11, "flow_demo": 30.0, "flow_note": "synthetic tree allocation only" } },
+              { "id": "e2", "from": "tx1", "to": "load_a", "properties": { "voltage_kv": 11, "flow_demo": -10.0, "flow_note": "synthetic tree allocation only" } },
+              { "id": "e3", "from": "tx1", "to": "load_b", "properties": { "voltage_kv": 11, "flow_demo": -20.0, "flow_note": "synthetic tree allocation only" } }
+            ]
+          },
+          "properties": { "purpose": "demo connectivity only" },
+          "source": "synthetic fixture",
+          "license": "original"
+        }
+      ]
+    }
+  ]
+}
