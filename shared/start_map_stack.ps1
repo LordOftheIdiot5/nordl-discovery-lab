@@ -1,15 +1,11 @@
-# Start catalog API (9876) + viewer static server (5500)
-# Run from anywhere:
-#   powershell -File C:\Users\nordl\nordl-discovery-lab\shared\start_map_stack.ps1
+# Start catalog (9876) + viewer (5500) together.
+#   cd C:\Users\nordl\nordl-discovery-lab
+#   powershell -File .\shared\start_map_stack.ps1
+#   powershell -File .\shared\start_map_stack.ps1 --publish
 
 $ErrorActionPreference = "Stop"
-$Repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-if (-not (Test-Path (Join-Path $PSScriptRoot "start_map_stack.py"))) {
-  $Repo = Split-Path $PSScriptRoot -Parent
-}
-Set-Location (Split-Path $PSScriptRoot -Parent)
-# $PSScriptRoot is shared/
-Set-Location (Split-Path $PSScriptRoot -Parent)
-
-Write-Host "Repo: $(Get-Location)"
-python shared\start_map_stack.py @args
+$Shared = $PSScriptRoot
+$Repo = Split-Path $Shared -Parent
+Set-Location $Repo
+Write-Host "Repo: $Repo"
+python (Join-Path $Shared "start_map_stack.py") @args
