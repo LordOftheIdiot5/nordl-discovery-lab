@@ -1,0 +1,21 @@
+﻿# Nordl GeoEngine - proposed product architecture
+
+Status: research prototype proposal, not a commercial release.
+
+## Architecture
+- Ingestion adapters: historical maps, LiDAR, geology, bathymetry, vector layers, time series.
+- Canonical metadata: source, license, CRS, vertical datum, epoch, uncertainty, checksum.
+- Python/GDAL/Rasterio processing adapters; optional dependencies, no mandatory paid services.
+- Core: raster/vector transformations, terrain mesh, scenario comparison, connected inundation, uncertainty.
+- Outputs: GeoTIFF, GeoJSON, glTF; QGIS and Blender adapters; Three.js viewer.
+- Local-first execution; cloud deployment and commercial licensing require separate decisions.
+
+## Applications
+Historical Earth (DL001 pilot), Energy Atlas, infrastructure, property, maritime, climate, industrial atlas and SDK. Keep domain logic separate from core. Public outputs must exclude sensitive archaeological locations.
+
+## Milestones
+G01 contracts and synthetic fixtures; G02 raster ingestion; G03 CRS and vertical datum checks; G04 terrain mesh; G05 scenario engine; G06 uncertainty; G07 export adapters; G08 viewer; G09 independent benchmark; G10 product feasibility and license review.
+
+## DL001
+V01 literature; V02 terrain; V03 shoreline curves; V04 historical maps; V05 3D model; V06 time slider; V07 comparison; V08 geological corrections; V09 environment; V10 regional maritime simulation; V11 uncertainty; V12 reusable engine; V13 public-safe demo; V14 expert review.
+Sources to verify: https://static.ngu.no/upload/Publikasjoner/Skrifter/NGU-Skrifter_89.pdf ; https://github.com/ikaros-arch/sea-level-slider . No actual terrain acquired yet.
