@@ -111,9 +111,13 @@ def proportional_injection_flows(network, injections):
     injections: dict node_id -> float (positive = generation, negative = load).
     Sum of injections on each connected component must be ~0.
 
-    For each tree-shaped component, returns edge_id -> flow (from -> to direction
-    of the Edge definition). Raises if a component has a cycle or unbalanced
-    injections. Not Kirchhoff load-flow; synthetic illustration only.
+    For each tree-shaped component, returns edge_id -> flow in the Edge
+    from→to direction. Convention: positive flow follows the edge orientation.
+    Flow parent→child equals -subtree_injection(child) so a downstream load
+    of -10 yields +10 toward the load when the edge points that way.
+
+    Raises if a component has a cycle or unbalanced injections.
+    Not Kirchhoff load-flow; synthetic illustration only.
     """
     if not injections:
         raise ValueError("injections required")
@@ -130,13 +134,14 @@ def proportional_injection_flows(network, injections):
 
     flows = {}
     for comp in network.connected_components():
-        if len(comp) == 1 and not any(e.from_id in comp for e in network.edges):
+        if len(comp) == 1 and not any(
+            e.from_id in comp and e.to_id in comp for e in network.edges
+        ):
             s = sum(injections.get(n, 0.0) for n in comp)
             if abs(s) > 1e-9:
                 raise ValueError("unbalanced singleton injection")
             continue
 
-        # Cycle check: |E_comp| must equal |N_comp|-1 for a tree
         comp_edges = [e for e in network.edges if e.from_id in comp and e.to_id in comp]
         if len(comp_edges) != len(comp) - 1:
             raise ValueError("proportional_injection_flows requires a tree component")
@@ -145,11 +150,12 @@ def proportional_injection_flows(network, injections):
         if abs(total) > 1e-6:
             raise ValueError("injections must sum to ~0 on each component")
 
-        # Leaf-stripping / DFS subtree sum
         children = {n: [] for n in comp}
         parent = {}
-        # root = first source-like node or arbitrary
-        root = next((n.id for n in network.nodes if n.id in comp and n.kind == "source"), next(iter(comp)))
+        root = next(
+            (n.id for n in network.nodes if n.id in comp and n.kind == "source"),
+            next(iter(comp)),
+        )
         stack = [root]
         parent[root] = None
         order = []
@@ -170,11 +176,11 @@ def proportional_injection_flows(network, injections):
 
         for e in comp_edges:
             a, b = e.from_id, e.to_id
-            # Flow from parent side toward child carries child's subtree injection
+            # parent→child physical supply flow = -subtree[child]
             if parent.get(b) == a:
-                flows[e.id] = subtree[b]
+                flows[e.id] = -subtree[b]
             elif parent.get(a) == b:
-                flows[e.id] = -subtree[a]
+                flows[e.id] = subtree[a]
             else:
                 raise ValueError("internal tree orientation error")
 
@@ -193,16 +199,16 @@ def network_to_layer_feature(network, flows=None):
         })
     edges = []
     for e in network.edges:
-        props = dict(e.properties)
+        edge_props = dict(e.properties)
         if flows and e.id in flows:
-            props = dict(props)
-            props["flow_demo"] = flows[e.id]
-            props["flow_note"] = "synthetic tree allocation only"
+            edge_props = dict(edge_props)
+            edge_props["flow_demo"] = flows[e.id]
+            edge_props["flow_note"] = "synthetic tree allocation only"
         edges.append({
             "id": e.id,
             "from": e.from_id,
             "to": e.to_id,
-            "properties": props,
+            "properties": edge_props,
         })
     return {
         "id": "network",
