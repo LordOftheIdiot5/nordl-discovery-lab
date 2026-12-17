@@ -16,12 +16,15 @@ python shared/geoengine/demo_drift.py /tmp/nordl-drift-demo
 
 Writes `particles.geojson`, `layer.json` (nordl.layer.v0), and `summary.json`.
 
+Example energy overlay for dashboards: `../fixtures/example-energy-layer.json`.
+
 ## What exists
 
 | Module | Role |
 |--------|------|
 | `core.py` | `Terrain` — elevation grid, mesh, connected-water inundation |
 | `fields.py` | `GridVectorField`, `constant_field` — velocity / current / flow fields |
+| `network.py` | `Network` — connectivity, components, demo tree flow allocation |
 | `scenario.py` | Deterministic water-level scenario comparison |
 | `raster.py` | Optional GeoTIFF loader (strict projected metric CRS) |
 | `export.py` | Local-coordinate OBJ export |
@@ -30,6 +33,7 @@ Writes `particles.geojson`, `layer.json` (nordl.layer.v0), and `summary.json`.
 
 Mesh coordinates are **local metric offsets**, not georeferenced by default.
 Connected water is static four-neighbour inundation, not hydrodynamics.
+Network flow allocation is a **tree illustration only**, not power-system analysis.
 
 ## Vector field contract
 
@@ -40,7 +44,7 @@ field(t, x, y) -> (u, v)   # metres, seconds, m/s
 ```
 
 `GridVectorField` stores a regular u/v grid and is callable with that signature.
-Default interpolation is **bilinear**; set `interpolation="nearest"` for the old behaviour.
+Default interpolation is **bilinear**; set `interpolation="nearest"` for nearest-neighbour.
 
 Shared docs:
 
