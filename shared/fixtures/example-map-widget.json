@@ -1,0 +1,24 @@
+{
+  "type": "nordl.map",
+  "schema": "nordl.widget.map.v0",
+  "title": "Site + drift context",
+  "view": "globe",
+  "size": { "w": 2, "h": 2 },
+  "catalog_base": "http://127.0.0.1:8765",
+  "layers": [
+    {
+      "dataset_id": "demo-combined-v0",
+      "include_layer_ids": ["feeders", "equipment", "drift-tracks"],
+      "visible": true
+    }
+  ],
+  "filters": {
+    "modules": ["energy", "maritime"]
+  },
+  "ui": {
+    "show_legend": true,
+    "expand_to": "full_map",
+    "theme": "nordl-dark"
+  },
+  "notes": "Draft widget config for Nordl One dashboards. Production resolves dataset_id via org catalog + ACL."
+}
