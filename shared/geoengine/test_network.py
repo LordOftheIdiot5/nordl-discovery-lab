@@ -47,10 +47,10 @@ class TestNetwork(unittest.TestCase):
         net = sample_feeder()
         injections = {"src": 30.0, "tx1": 0.0, "load_a": -10.0, "load_b": -20.0}
         flows = proportional_injection_flows(net, injections)
+        # Positive along from→to toward loads
         self.assertAlmostEqual(flows["e1"], 30.0)
-        self.assertAlmostEqual(flows["e2"], -10.0)  # toward load_a from tx: child subtree -10, direction from parent
-        # parent of load_a is tx1; edge e2 is tx1->load_a so flow = subtree[load_a] = -10
-        self.assertAlmostEqual(flows["e3"], -20.0)
+        self.assertAlmostEqual(flows["e2"], 10.0)
+        self.assertAlmostEqual(flows["e3"], 20.0)
 
     def test_cycle_rejected(self):
         nodes = (Node("a", 0, 0), Node("b", 1, 0), Node("c", 0, 1))
@@ -73,6 +73,7 @@ class TestNetwork(unittest.TestCase):
         self.assertEqual(feat["geometry"]["type"], "network")
         self.assertEqual(len(feat["geometry"]["nodes"]), 4)
         self.assertIn("flow_demo", feat["geometry"]["edges"][0]["properties"])
+        self.assertAlmostEqual(feat["geometry"]["edges"][0]["properties"]["flow_demo"], 30.0)
 
 
 if __name__ == "__main__":
