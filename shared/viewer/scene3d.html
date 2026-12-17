@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nordl scene3d viewer</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #0b0f14; color: #e7ecf1; overflow: hidden; }
+    header { position: absolute; z-index: 2; left: 0; right: 0; padding: 0.75rem 1rem; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; background: linear-gradient(#0f1419ee, #0f141900); }
+    h1 { font-size: 1rem; margin: 0; }
+    .meta { opacity: 0.75; font-size: 0.85rem; }
+    button, input[type=file], input[type=text] { font: inherit; }
+    button { background: #1d4f91; color: #fff; border: 0; border-radius: 6px; padding: 0.35rem 0.7rem; cursor: pointer; }
+    input[type=text] { background: #1a2330; color: inherit; border: 1px solid #314256; border-radius: 6px; padding: 0.35rem 0.5rem; min-width: 180px; }
+    #status { font-size: 0.8rem; opacity: 0.85; }
+    canvas { display: block; }
+    a { color: #7fdbff; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>Nordl scene3d</h1>
+    <span class="meta">local metric · Three.js · same layer JSON</span>
+    <input type="text" id="apiBase" value="http://127.0.0.1:8765" />
+    <button type="button" id="fromApi">Load demo-combined-v0</button>
+    <input type="file" id="file" accept="application/json,.json" />
+    <a href="index.html">planar2d</a>
+    <span id="status">Load a layer.json</span>
+  </header>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const status = document.getElementById('status');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x15202b);
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 5000);
+    camera.position.set(80, 70, 110);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(devicePixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(40, 0, 10);
+    controls.update();
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+    sun.position.set(50, 100, 40);
+    scene.add(sun);
+
+    const grid = new THREE.GridHelper(200, 20, 0x3a4a5c, 0x243041);
+    scene.add(grid);
+
+    let root = new THREE.Group();
+    scene.add(root);
+
+    function clearRoot() {
+      scene.remove(root);
+      root.traverse(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+      root = new THREE.Group();
+      scene.add(root);
+    }
+
+    // local x,y (east,north) → Three.js x,z with y up
+    function to3(x, y, z = 0) {
+      return new THREE.Vector3(x, z, -y);
+    }
+
+    function addPoint(x, y, color, label) {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1.6, 16, 12),
+        new THREE.MeshStandardMaterial({ color })
+      );
+      mesh.position.copy(to3(x, y, 1.6));
+      root.add(mesh);
+    }
+
+    function addLine(coords, color, widthHint) {
+      if (!coords || coords.length < 2) return;
+      const pts = coords.map(c => to3(c[0], c[1], 0.5));
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, linewidth: widthHint || 2 }));
+      root.add(line);
+    }
+
+    function loadDoc(doc) {
+      clearRoot();
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      const touch = (x, y) => {
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      };
+      for (const layer of doc.layers || []) {
+        const color = (layer.style_hint && layer.style_hint.color) || '#7fdbff';
+        for (const f of layer.features || []) {
+          const g = f.geometry || {};
+          if (g.type === 'point') {
+            const [x, y] = g.coordinates;
+            touch(x, y);
+            const kind = (f.properties && f.properties.kind) || '';
+            const c = kind === 'source' ? '#2ecc71' : kind === 'load' ? '#e74c3c' : color;
+            addPoint(x, y, c);
+          }
+          if (g.type === 'line') {
+            (g.coordinates || []).forEach(p => touch(p[0], p[1]));
+            addLine(g.coordinates, color);
+          }
+          if (g.type === 'network') {
+            const nodes = Object.fromEntries((g.nodes || []).map(n => [n.id, n]));
+            for (const e of g.edges || []) {
+              const a = nodes[e.from], b = nodes[e.to];
+              if (!a || !b) continue;
+              touch(a.coordinates[0], a.coordinates[1]);
+              touch(b.coordinates[0], b.coordinates[1]);
+              addLine([a.coordinates, b.coordinates], color);
+            }
+            for (const n of g.nodes || []) {
+              const c = n.kind === 'source' ? '#2ecc71' : n.kind === 'load' ? '#e74c3c' : '#3498db';
+              addPoint(n.coordinates[0], n.coordinates[1], c);
+            }
+          }
+          if (g.type === 'particles') {
+            const byId = {};
+            for (const it of g.items || []) {
+              (byId[it.id] || (byId[it.id] = [])).push(it);
+            }
+            for (const id of Object.keys(byId)) {
+              const items = byId[id].slice().sort((a, b) => (a.t || 0) - (b.t || 0));
+              const coords = items.map(it => it.coordinates);
+              coords.forEach(p => touch(p[0], p[1]));
+              addLine(coords, color);
+            }
+          }
+        }
+      }
+      if (Number.isFinite(minX)) {
+        const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+        controls.target.copy(to3(cx, cy, 0));
+        camera.position.set(cx + 60, 50, -cy + 80);
+        controls.update();
+      }
+      const anchor = doc.placement || (doc.domain && doc.domain.placement);
+      status.textContent = `${doc.title || doc.id}` +
+        (anchor ? ` · anchor ${anchor.lat_deg}, ${anchor.lon_deg}` : ' · local only');
+    }
+
+    document.getElementById('file').addEventListener('change', async (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      try { loadDoc(JSON.parse(await f.text())); }
+      catch (e) { status.textContent = 'Parse error'; console.error(e); }
+    });
+
+    document.getElementById('fromApi').addEventListener('click', async () => {
+      const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+      try {
+        const res = await fetch(base + '/api/layers/demo-combined-v0');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        loadDoc(await res.json());
+      } catch (e) {
+        status.textContent = String(e);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
