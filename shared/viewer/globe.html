@@ -13,9 +13,10 @@
     a { color: #7fdbff; }
     button, input, select { font: inherit; }
     button { background: #1d4f91; color: #fff; border: 0; border-radius: 6px; padding: 0.35rem 0.7rem; cursor: pointer; }
-    input[type=text], select { background: #1a2330; color: inherit; border: 1px solid #314256; border-radius: 6px; padding: 0.35rem 0.5rem; min-width: 140px; }
-    #status { font-size: 0.8rem; opacity: 0.85; }
-    #hud { position: absolute; right: 1rem; top: 4rem; width: 260px; background: #0f1724cc; border: 1px solid #243041; border-radius: 10px; padding: 0.75rem; font-size: 0.85rem; line-height: 1.4; }
+    button.secondary { background: #243041; }
+    input[type=text], select { background: #1a2330; color: inherit; border: 1px solid #314256; border-radius: 6px; padding: 0.35rem 0.5rem; min-width: 120px; }
+    #status { font-size: 0.8rem; opacity: 0.85; max-width: 40vw; }
+    #hud { position: absolute; right: 1rem; top: 4rem; width: 280px; background: #0f1724cc; border: 1px solid #243041; border-radius: 10px; padding: 0.75rem; font-size: 0.85rem; line-height: 1.4; }
   </style>
   <script type="importmap">
   {
@@ -29,17 +30,22 @@
 <body>
   <header>
     <h1>Nordl globe</h1>
-    <span class="meta">placement → sphere · Live/Intelligence path</span>
+    <span class="meta">placement → sphere</span>
     <a href="map_widget.html">widget</a>
     <a href="index.html">planar2d</a>
     <a href="scene3d.html">scene3d</a>
-    <input type="text" id="apiBase" value="http://127.0.0.1:8765" />
+    <input type="text" id="apiBase" value="http://127.0.0.1:9876" />
     <select id="datasetSelect"></select>
     <button type="button" id="fromApi">Load</button>
+    <button type="button" class="secondary" id="fly">Fly to site</button>
     <input type="file" id="file" accept="application/json,.json" />
     <span id="status">Load a layer with placement</span>
   </header>
-  <div id="hud">Uses document <code>placement</code> to put local metric geometry on the sphere. Supports <code>?api=&dataset=</code> from the map widget.</div>
+  <div id="hud">
+    <strong>Site scale</strong>: small local networks (feeders, plants) are drawn with
+    <em>display exaggeration</em> so structure is visible on the globe. Real metres stay
+    in the layer JSON; only the view is scaled. Continental datasets use true scale.
+  </div>
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -65,17 +71,19 @@
 
     const earth = new THREE.Mesh(
       new THREE.SphereGeometry(R, 64, 48),
-      new THREE.MeshStandardMaterial({ color: 0x1a3350, roughness: 0.9, metalness: 0.1 })
+      new THREE.MeshStandardMaterial({ color: 0x152536, roughness: 0.92, metalness: 0.05 })
     );
     scene.add(earth);
     const grid = new THREE.Mesh(
-      new THREE.SphereGeometry(R + 0.2, 36, 24),
-      new THREE.MeshBasicMaterial({ color: 0x2a4a6a, wireframe: true, transparent: true, opacity: 0.15 })
+      new THREE.SphereGeometry(R + 0.15, 48, 32),
+      new THREE.MeshBasicMaterial({ color: 0x2a4a6a, wireframe: true, transparent: true, opacity: 0.12 })
     );
     scene.add(grid);
 
     let markers = new THREE.Group();
     scene.add(markers);
+    let lastPlacement = null;
+    let lastScaleNote = '';
 
     function clearMarkers() {
       scene.remove(markers);
@@ -98,11 +106,14 @@
       );
     }
 
-    function localToLonLat(placement, x, y) {
+    /** displayScale multiplies local metres for visibility only */
+    function localToLonLat(placement, x, y, displayScale) {
       const EARTH = 6371000;
       const h = (placement.heading_deg || 0) * Math.PI / 180;
-      const east = x * Math.cos(h) + y * Math.sin(h);
-      const north = -x * Math.sin(h) + y * Math.cos(h);
+      const sx = x * displayScale;
+      const sy = y * displayScale;
+      const east = sx * Math.cos(h) + sy * Math.sin(h);
+      const north = -sx * Math.sin(h) + sy * Math.cos(h);
       const lat0 = placement.lat_deg * Math.PI / 180;
       const dlat = north / EARTH;
       const dlon = east / (EARTH * Math.max(1e-12, Math.cos(lat0)));
@@ -112,23 +123,68 @@
       };
     }
 
-    function addMarker(lon, lat, color) {
+    function collectLocalPoints(doc) {
+      const pts = [];
+      for (const layer of doc.layers || []) {
+        for (const f of layer.features || []) {
+          const g = f.geometry || {};
+          if (g.type === 'point') pts.push(g.coordinates);
+          if (g.type === 'line' || g.type === 'polygon')
+            for (const c of g.coordinates || []) pts.push(c);
+          if (g.type === 'network')
+            for (const n of g.nodes || []) pts.push(n.coordinates);
+        }
+      }
+      return pts;
+    }
+
+    function chooseDisplayScale(pts) {
+      if (!pts.length) return { scale: 1, mode: 'true' };
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of pts) {
+        minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+        minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+      }
+      const span = Math.max(maxX - minX, maxY - minY, 1);
+      // Target ~80–120 km visual span on Earth so a 100 m feeder is readable
+      if (span < 5000) {
+        const target = 90000;
+        return { scale: target / span, mode: 'site-exaggerated', span };
+      }
+      if (span < 50000) {
+        const target = 120000;
+        return { scale: Math.max(1, target / span), mode: 'regional-boost', span };
+      }
+      return { scale: 1, mode: 'true', span };
+    }
+
+    function addMarker(lon, lat, color, size) {
       const m = new THREE.Mesh(
-        new THREE.SphereGeometry(1.2, 12, 10),
-        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 })
+        new THREE.SphereGeometry(size, 14, 12),
+        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45 })
       );
-      m.position.copy(lonLatToVec(lon, lat, 1.5));
+      m.position.copy(lonLatToVec(lon, lat, size * 0.8));
       markers.add(m);
     }
 
-    function addArc(lon1, lat1, lon2, lat2, color) {
-      const a = lonLatToVec(lon1, lat1, 1);
-      const b = lonLatToVec(lon2, lat2, 1);
-      const mid = a.clone().add(b).normalize().multiplyScalar(R * 1.08);
+    function addArc(lon1, lat1, lon2, lat2, color, lift) {
+      const a = lonLatToVec(lon1, lat1, 0.8);
+      const b = lonLatToVec(lon2, lat2, 0.8);
+      const mid = a.clone().add(b).normalize().multiplyScalar(R * (1 + lift));
       const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
-      const pts = curve.getPoints(24);
+      const pts = curve.getPoints(20);
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      markers.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 })));
+      markers.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 })));
+    }
+
+    function flyToPlacement(placement, close) {
+      if (!placement) return;
+      const focus = lonLatToVec(placement.lon_deg, placement.lat_deg, 0);
+      controls.target.copy(focus);
+      const dir = focus.clone().normalize();
+      const dist = close ? R * 1.35 : R * 2.2;
+      camera.position.copy(dir.multiplyScalar(dist));
+      controls.update();
     }
 
     function loadDoc(doc) {
@@ -136,45 +192,55 @@
       const placement = doc.placement || (doc.domain && doc.domain.placement);
       if (!placement || placement.lat_deg == null) {
         status.textContent = 'No placement on document — globe needs lon/lat anchor';
+        lastPlacement = null;
         return;
       }
+      lastPlacement = placement;
+      const pts = collectLocalPoints(doc);
+      const { scale, mode, span } = chooseDisplayScale(pts);
+      lastScaleNote = mode;
+      const markerSize = mode === 'true' ? 0.9 : 1.6;
+      const lift = mode === 'true' ? 0.04 : 0.02;
+
       let n = 0;
       for (const layer of doc.layers || []) {
         const color = (layer.style_hint && layer.style_hint.color) || '#3dd6c6';
         for (const f of layer.features || []) {
           const g = f.geometry || {};
           if (g.type === 'point') {
-            const { lon, lat } = localToLonLat(placement, g.coordinates[0], g.coordinates[1]);
-            addMarker(lon, lat, color);
+            const { lon, lat } = localToLonLat(placement, g.coordinates[0], g.coordinates[1], scale);
+            addMarker(lon, lat, color, markerSize);
             n++;
           }
           if ((g.type === 'line' || g.type === 'polygon') && g.coordinates && g.coordinates.length >= 2) {
             for (let i = 0; i < g.coordinates.length - 1; i++) {
-              const a = localToLonLat(placement, g.coordinates[i][0], g.coordinates[i][1]);
-              const b = localToLonLat(placement, g.coordinates[i + 1][0], g.coordinates[i + 1][1]);
-              addArc(a.lon, a.lat, b.lon, b.lat, color);
+              const a = localToLonLat(placement, g.coordinates[i][0], g.coordinates[i][1], scale);
+              const b = localToLonLat(placement, g.coordinates[i + 1][0], g.coordinates[i + 1][1], scale);
+              addArc(a.lon, a.lat, b.lon, b.lat, color, lift);
             }
           }
           if (g.type === 'network') {
             const nodes = Object.fromEntries((g.nodes || []).map(node => [node.id, node]));
             for (const node of g.nodes || []) {
-              const { lon, lat } = localToLonLat(placement, node.coordinates[0], node.coordinates[1]);
-              addMarker(lon, lat, node.kind === 'source' ? '#2ecc71' : node.kind === 'load' ? '#e74c3c' : color);
+              const { lon, lat } = localToLonLat(placement, node.coordinates[0], node.coordinates[1], scale);
+              const c = node.kind === 'source' ? '#2ecc71' : node.kind === 'load' ? '#e74c3c' : '#3498db';
+              addMarker(lon, lat, c, markerSize);
               n++;
             }
             for (const e of g.edges || []) {
               const na = nodes[e.from], nb = nodes[e.to];
               if (!na || !nb) continue;
-              const a = localToLonLat(placement, na.coordinates[0], na.coordinates[1]);
-              const b = localToLonLat(placement, nb.coordinates[0], nb.coordinates[1]);
-              addArc(a.lon, a.lat, b.lon, b.lat, color);
+              const a = localToLonLat(placement, na.coordinates[0], na.coordinates[1], scale);
+              const b = localToLonLat(placement, nb.coordinates[0], nb.coordinates[1], scale);
+              addArc(a.lon, a.lat, b.lon, b.lat, color, lift);
             }
           }
         }
       }
-      const focus = lonLatToVec(placement.lon_deg, placement.lat_deg, 0);
-      controls.target.copy(focus.multiplyScalar(0.15));
-      status.textContent = `${doc.title || doc.id} · ${n} points · anchor ${placement.lat_deg}, ${placement.lon_deg}`;
+      flyToPlacement(placement, mode !== 'true');
+      const scaleTxt = mode === 'true' ? 'true scale' : `display ×${scale.toFixed(0)} (${mode})`;
+      status.textContent = `${doc.title || doc.id} · ${n} pts · ${placement.lat_deg}, ${placement.lon_deg} · ${scaleTxt}` +
+        (span != null ? ` · local span ~${Math.round(span)} m` : '');
     }
 
     async function listDatasets() {
@@ -212,6 +278,8 @@
         await loadSelected();
       } catch (e) { status.textContent = String(e); }
     });
+    document.getElementById('fly').addEventListener('click', () => flyToPlacement(lastPlacement, true));
+    datasetSelect.addEventListener('change', () => loadSelected().catch(e => { status.textContent = String(e); }));
 
     addEventListener('resize', () => {
       camera.aspect = innerWidth / innerHeight;
