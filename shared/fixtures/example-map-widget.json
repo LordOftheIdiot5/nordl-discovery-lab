@@ -1,24 +1,29 @@
 {
   "type": "nordl.map",
   "schema": "nordl.widget.map.v0",
-  "title": "Site + drift context",
-  "view": "globe",
+  "title": "Energy + intelligence",
+  "view": "planar2d",
   "size": { "w": 2, "h": 2 },
   "catalog_base": "http://127.0.0.1:8765",
   "layers": [
     {
-      "dataset_id": "demo-combined-v0",
-      "include_layer_ids": ["feeders", "equipment", "drift-tracks"],
+      "dataset_id": "energy-sites-snapshot-v0",
+      "include_layer_ids": ["feeders", "equipment"],
       "visible": true
+    },
+    {
+      "dataset_id": "intelligence-snapshot-v0",
+      "include_layer_ids": ["issuers", "relationships"],
+      "visible": false
     }
   ],
   "filters": {
-    "modules": ["energy", "maritime"]
+    "modules": ["energy", "intelligence", "markets"]
   },
   "ui": {
     "show_legend": true,
     "expand_to": "full_map",
     "theme": "nordl-dark"
   },
-  "notes": "Draft widget config for Nordl One dashboards. Production resolves dataset_id via org catalog + ACL."
+  "notes": "Pairs with publish_production_demo.py + serve_catalog.py + viewer/map_widget.html"
 }
