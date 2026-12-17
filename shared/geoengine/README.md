@@ -8,6 +8,14 @@ Run tests from repository root:
 python -m unittest discover -s shared/geoengine -v
 ```
 
+Combined drift demo:
+
+```bash
+python shared/geoengine/demo_drift.py /tmp/nordl-drift-demo
+```
+
+Writes `particles.geojson`, `layer.json` (nordl.layer.v0), and `summary.json`.
+
 ## What exists
 
 | Module | Role |
@@ -17,7 +25,8 @@ python -m unittest discover -s shared/geoengine -v
 | `scenario.py` | Deterministic water-level scenario comparison |
 | `raster.py` | Optional GeoTIFF loader (strict projected metric CRS) |
 | `export.py` | Local-coordinate OBJ export |
-| `demo.py` | Synthetic Studio dataset generator |
+| `demo.py` | Synthetic Studio terrain dataset |
+| `demo_drift.py` | Synthetic current grid → particle tracks → GeoJSON / layer export |
 
 Mesh coordinates are **local metric offsets**, not georeferenced by default.
 Connected water is static four-neighbour inundation, not hydrodynamics.
@@ -31,13 +40,17 @@ field(t, x, y) -> (u, v)   # metres, seconds, m/s
 ```
 
 `GridVectorField` stores a regular u/v grid and is callable with that signature.
-See `../SPATIAL-PRIMITIVES.md` for the shared Nordl interface (dashboard layers,
-energy networks, MH370 drift, etc.).
+Default interpolation is **bilinear**; set `interpolation="nearest"` for the old behaviour.
+
+Shared docs:
+
+- `../SPATIAL-PRIMITIVES.md` — core interface (Terrain, fields, advection, layers)
+- `../LAYER-SCHEMA.md` — dashboard / user overlay JSON (`nordl.layer.v0`)
 
 ## Limits (intentional)
 
 - No real terrain, CRS transformation, datum conversion or production raster pipeline yet.
-- Nearest-neighbour sampling only on grids (bilinear planned).
+- Out-of-domain samples raise (no silent extrapolation).
 - No paid services or mandatory external dependencies for the core path.
 
 See `ROADMAP.md` for G01–G10 milestones.
