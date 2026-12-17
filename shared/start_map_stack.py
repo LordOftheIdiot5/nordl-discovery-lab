@@ -1,14 +1,14 @@
-"""Start catalog API and viewer HTTP server in one process group.
+"""Start catalog API and viewer HTTP server together.
 
 Usage (from repo root):
 
     python shared/start_map_stack.py
     python shared/start_map_stack.py --catalog-port 9876 --viewer-port 5500
-    python shared/start_map_stack.py --catalog-dir %TEMP%\\nordl-prod-catalog
+    python shared/start_map_stack.py --publish
 
 Then open:
     http://127.0.0.1:5500/index.html
-    (API defaults to http://127.0.0.1:9876 in the viewers)
+    API: http://127.0.0.1:9876
 
 Ctrl+C stops both.
 """
@@ -24,16 +24,14 @@ from pathlib import Path
 
 
 def default_catalog_dir() -> Path:
-    # Windows TEMP or /tmp
     base = os.environ.get("TEMP") or os.environ.get("TMP") or "/tmp"
     return Path(base) / "nordl-prod-catalog"
 
 
 def main():
-    root = Path(__file__).resolve().parents[1]  # shared/
-    repo = root.parent
-    geo = root / "geoengine"
-    viewer = root / "viewer"
+    shared = Path(__file__).resolve().parent
+    geo = shared / "geoengine"
+    viewer = shared / "viewer"
 
     p = argparse.ArgumentParser(description="Start Nordl catalog + map viewer servers")
     p.add_argument("--catalog-dir", type=Path, default=None)
@@ -100,7 +98,6 @@ def main():
         )
     )
 
-    # Wait until one exits (or Ctrl+C)
     while True:
         for pr in procs:
             code = pr.poll()
