@@ -10,6 +10,7 @@
     header { padding: 0.75rem 1rem; border-bottom: 1px solid #243041; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
     header h1 { font-size: 1rem; margin: 0; font-weight: 600; }
     header .meta { opacity: 0.75; font-size: 0.85rem; }
+    header a { color: #7fdbff; }
     #wrap { display: grid; grid-template-columns: 260px 1fr; min-height: calc(100vh - 52px); }
     aside { border-right: 1px solid #243041; padding: 0.75rem; overflow: auto; font-size: 0.85rem; }
     aside h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; margin: 0.75rem 0 0.35rem; }
@@ -26,7 +27,8 @@
 <body>
   <header>
     <h1>Nordl map viewer</h1>
-    <span class="meta">planar2d · layer catalog · offline file</span>
+    <span class="meta">planar2d · catalog · offline</span>
+    <a href="scene3d.html">scene3d</a>
     <button type="button" id="fit">Fit</button>
     <span id="status">Load a catalog API or layer.json</span>
   </header>
@@ -41,8 +43,8 @@
       <input type="file" id="file" accept="application/json,.json" />
       <h2>Layers</h2>
       <div id="layers"><div class="hint">Energy, drift, intelligence overlays toggle here.</div></div>
-      <h2>Views (roadmap)</h2>
-      <div class="hint">planar2d active · scene3d / globe use the same layer JSON with placement transforms later.</div>
+      <h2>Views</h2>
+      <div class="hint">planar2d here · <a href="scene3d.html">scene3d</a> · globe via placement lon/lat (adapter next).</div>
     </aside>
     <canvas id="c" width="1200" height="800"></canvas>
   </div>
@@ -234,7 +236,10 @@
   function loadDoc(obj) {
     doc = obj;
     enabled = {};
-    status.textContent = `${doc.title || doc.id || 'layer'} · ${(doc.modules || []).join(', ') || doc.source || ''}`;
+    const place = doc.placement || (doc.domain && doc.domain.placement);
+    status.textContent = `${doc.title || doc.id || 'layer'}` +
+      (place ? ` · ${place.lat_deg}, ${place.lon_deg}` : '') +
+      ` · ${(doc.modules || []).join(', ') || doc.source || ''}`;
     renderLayerToggles();
     fit();
   }
