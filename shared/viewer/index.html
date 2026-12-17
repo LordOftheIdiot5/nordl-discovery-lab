@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nordl layer viewer (local metric)</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #0f1419; color: #e7ecf1; }
+    header { padding: 0.75rem 1rem; border-bottom: 1px solid #243041; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+    header h1 { font-size: 1rem; margin: 0; font-weight: 600; }
+    header .meta { opacity: 0.75; font-size: 0.85rem; }
+    #wrap { display: grid; grid-template-columns: 220px 1fr; min-height: calc(100vh - 52px); }
+    aside { border-right: 1px solid #243041; padding: 0.75rem; overflow: auto; font-size: 0.85rem; }
+    aside label { display: flex; gap: 0.4rem; align-items: center; margin: 0.35rem 0; cursor: pointer; }
+    canvas { width: 100%; height: 100%; display: block; background: #15202b; }
+    .hint { padding: 1rem; opacity: 0.8; }
+    button, input[type=file] { font: inherit; }
+    button { background: #1d4f91; color: white; border: 0; border-radius: 6px; padding: 0.35rem 0.7rem; cursor: pointer; }
+    #status { font-size: 0.8rem; opacity: 0.8; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Nordl layer viewer</h1>
+    <span class="meta">local metric · nordl.layer.v0 · offline</span>
+    <input type="file" id="file" accept="application/json,.json" />
+    <button type="button" id="fit">Fit</button>
+    <span id="status">Load a layer.json</span>
+  </header>
+  <div id="wrap">
+    <aside id="layers"><div class="hint">Layers appear here after load.</div></aside>
+    <canvas id="c" width="1200" height="800"></canvas>
+  </div>
+  <script>
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const layerBox = document.getElementById('layers');
+  const status = document.getElementById('status');
+  let doc = null;
+  let enabled = {};
+  let view = { scale: 4, ox: 80, oy: 400 }; // y flipped in draw
+
+  function resize() {
+    const r = canvas.parentElement.getBoundingClientRect();
+    canvas.width = Math.max(640, r.width * devicePixelRatio);
+    canvas.height = Math.max(480, r.height * devicePixelRatio);
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    draw();
+  }
+  window.addEventListener('resize', resize);
+
+  function worldToScreen(x, y) {
+    return [view.ox + x * view.scale, view.oy - y * view.scale];
+  }
+
+  function collectBounds(d) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const add = (x, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    };
+    for (const layer of d.layers || []) {
+      for (const f of layer.features || []) {
+        const g = f.geometry || {};
+        if (g.type === 'point') add(g.coordinates[0], g.coordinates[1]);
+        if (g.type === 'line' || g.type === 'polygon') for (const p of g.coordinates || []) add(p[0], p[1]);
+        if (g.type === 'network') for (const n of g.nodes || []) add(n.coordinates[0], n.coordinates[1]);
+        if (g.type === 'particles') for (const it of g.items || []) add(it.coordinates[0], it.coordinates[1]);
+      }
+    }
+    if (!Number.isFinite(minX)) return null;
+    return { minX, minY, maxX, maxY };
+  }
+
+  function fit() {
+    if (!doc) return;
+    const b = collectBounds(doc);
+    if (!b) return;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const bw = Math.max(1e-6, b.maxX - b.minX);
+    const bh = Math.max(1e-6, b.maxY - b.minY);
+    const pad = 40;
+    view.scale = Math.min((w - 2 * pad) / bw, (h - 2 * pad) / bh);
+    view.ox = pad - b.minX * view.scale;
+    view.oy = h - pad + b.minY * view.scale;
+    draw();
+  }
+
+  function drawGrid() {
+    ctx.save();
+    ctx.strokeStyle = '#1e2a38';
+    ctx.lineWidth = 1;
+    const step = 10;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    for (let x = -200; x <= 200; x += step) {
+      const [sx] = worldToScreen(x, 0);
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
+    }
+    for (let y = -200; y <= 200; y += step) {
+      const [, sy] = worldToScreen(0, y);
+      ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawArrow(x0, y0, x1, y1, color) {
+    const [sx0, sy0] = worldToScreen(x0, y0);
+    const [sx1, sy1] = worldToScreen(x1, y1);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx1, sy1); ctx.stroke();
+    const ang = Math.atan2(sy1 - sy0, sx1 - sx0);
+    const ah = 8;
+    ctx.beginPath();
+    ctx.moveTo(sx1, sy1);
+    ctx.lineTo(sx1 - ah * Math.cos(ang - 0.4), sy1 - ah * Math.sin(ang - 0.4));
+    ctx.lineTo(sx1 - ah * Math.cos(ang + 0.4), sy1 - ah * Math.sin(ang + 0.4));
+    ctx.closePath(); ctx.fill();
+  }
+
+  function draw() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    drawGrid();
+    if (!doc) return;
+    for (const layer of doc.layers || []) {
+      if (enabled[layer.id] === false) continue;
+      const color = (layer.style_hint && layer.style_hint.color) || '#7fdbff';
+      const width = (layer.style_hint && layer.style_hint.width) || 2;
+      for (const f of layer.features || []) {
+        const g = f.geometry || {};
+        if (g.type === 'line') {
+          const coords = g.coordinates || [];
+          if (coords.length < 2) continue;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          coords.forEach((p, i) => {
+            const [sx, sy] = worldToScreen(p[0], p[1]);
+            if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+          });
+          ctx.stroke();
+          const flow = f.properties && f.properties.flow_demo;
+          if (typeof flow === 'number' && coords.length >= 2) {
+            const a = coords[0], b = coords[coords.length - 1];
+            const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+            const [sx, sy] = worldToScreen(mx, my);
+            ctx.fillStyle = '#f0f3f6';
+            ctx.font = '12px system-ui';
+            ctx.fillText(String(flow), sx + 6, sy - 6);
+          }
+        }
+        if (g.type === 'point') {
+          const [sx, sy] = worldToScreen(g.coordinates[0], g.coordinates[1]);
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill();
+          const label = (f.properties && (f.properties.label || f.properties.kind)) || f.id;
+          ctx.fillStyle = '#dce3ea';
+          ctx.font = '12px system-ui';
+          ctx.fillText(label, sx + 8, sy - 8);
+        }
+        if (g.type === 'network') {
+          const nodes = Object.fromEntries((g.nodes || []).map(n => [n.id, n]));
+          for (const e of g.edges || []) {
+            const a = nodes[e.from], b = nodes[e.to];
+            if (!a || !b) continue;
+            drawArrow(a.coordinates[0], a.coordinates[1], b.coordinates[0], b.coordinates[1], color);
+          }
+          for (const n of g.nodes || []) {
+            const [sx, sy] = worldToScreen(n.coordinates[0], n.coordinates[1]);
+            ctx.fillStyle = n.kind === 'source' ? '#2ecc71' : n.kind === 'load' ? '#e74c3c' : '#3498db';
+            ctx.beginPath(); ctx.arc(sx, sy, 7, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.font = '11px system-ui';
+            ctx.fillText(n.id, sx + 9, sy + 4);
+          }
+        }
+        if (g.type === 'particles') {
+          const byId = {};
+          for (const it of g.items || []) {
+            (byId[it.id] || (byId[it.id] = [])).push(it);
+          }
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          for (const id of Object.keys(byId)) {
+            const items = byId[id].slice().sort((a, b) => (a.t || 0) - (b.t || 0));
+            ctx.beginPath();
+            items.forEach((it, i) => {
+              const [sx, sy] = worldToScreen(it.coordinates[0], it.coordinates[1]);
+              if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+            });
+            ctx.stroke();
+          }
+        }
+      }
+    }
+  }
+
+  function renderLayerToggles() {
+    layerBox.innerHTML = '';
+    if (!doc) return;
+    for (const layer of doc.layers || []) {
+      if (enabled[layer.id] === undefined) enabled[layer.id] = true;
+      const lab = document.createElement('label');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = enabled[layer.id];
+      cb.addEventListener('change', () => { enabled[layer.id] = cb.checked; draw(); });
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(`${layer.title || layer.id} (${layer.type})`));
+      layerBox.appendChild(lab);
+    }
+  }
+
+  function loadDoc(obj) {
+    doc = obj;
+    enabled = {};
+    status.textContent = `${doc.title || doc.id || 'layer'} · ${doc.source || ''}`;
+    renderLayerToggles();
+    fit();
+  }
+
+  document.getElementById('file').addEventListener('change', async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    try {
+      const text = await f.text();
+      loadDoc(JSON.parse(text));
+    } catch (e) {
+      status.textContent = 'Failed to parse JSON';
+      console.error(e);
+    }
+  });
+  document.getElementById('fit').addEventListener('click', fit);
+
+  // pan
+  let dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    view.ox += e.clientX - lastX;
+    view.oy += e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    draw();
+  });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 0.9;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const wx = (mx - view.ox) / view.scale;
+    const wy = (view.oy - my) / view.scale;
+    view.scale *= factor;
+    view.ox = mx - wx * view.scale;
+    view.oy = my + wy * view.scale;
+    draw();
+  }, { passive: false });
+
+  resize();
+  </script>
+</body>
+</html>
