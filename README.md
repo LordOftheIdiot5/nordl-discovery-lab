@@ -1,2 +1,2 @@
-# nordl-discovery-lab
-Independent scientific research, historical investigations, simulations and experimental discoveries
+﻿# Nordl Discovery Lab
+Independent exploratory research. See PROJECT-INDEX.md and docs/research-standards.md.
