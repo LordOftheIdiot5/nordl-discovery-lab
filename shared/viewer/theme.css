@@ -1,0 +1,56 @@
+/* Nordl dark — shared tokens for research map viewers */
+:root {
+  color-scheme: dark;
+  --nordl-bg: #05080f;
+  --nordl-panel: #0f1724;
+  --nordl-panel-2: #121a28;
+  --nordl-border: #243041;
+  --nordl-border-strong: #314256;
+  --nordl-text: #e7ecf1;
+  --nordl-muted: #8b9bb0;
+  --nordl-accent: #2dd4bf;
+  --nordl-accent-2: #3b82f6;
+  --nordl-warn: #e67e22;
+  --nordl-danger: #e74c3c;
+  --nordl-ok: #2ecc71;
+  --nordl-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --nordl-radius: 10px;
+  --nordl-header-h: 52px;
+  font-family: var(--nordl-font);
+}
+
+body.nordl-dark {
+  margin: 0;
+  background: var(--nordl-bg);
+  color: var(--nordl-text);
+}
+
+.nordl-dark a { color: #7fdbff; }
+.nordl-dark button {
+  font: inherit;
+  background: #1d4f91;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 0.35rem 0.7rem;
+  cursor: pointer;
+}
+.nordl-dark button.secondary { background: #243041; }
+.nordl-dark button:disabled { opacity: 0.45; cursor: default; }
+.nordl-dark input[type=text],
+.nordl-dark input[type=range],
+.nordl-dark select {
+  font: inherit;
+  background: #1a2330;
+  color: inherit;
+  border: 1px solid var(--nordl-border-strong);
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+}
+.nordl-dark .panel {
+  background: var(--nordl-panel);
+  border: 1px solid var(--nordl-border);
+  border-radius: var(--nordl-radius);
+}
+.nordl-dark .muted { color: var(--nordl-muted); }
+.nordl-dark .accent { color: var(--nordl-accent); }
