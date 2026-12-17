@@ -7,7 +7,6 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0b1220;
       --card: #121a28;
       --border: #243041;
       --text: #e7ecf1;
@@ -46,12 +45,12 @@
     a { color: #7fdbff; }
     .legend { font-size: 0.75rem; color: var(--muted); margin-top: 0.5rem; line-height: 1.4; }
     .status { font-size: 0.8rem; color: var(--accent); margin-top: 0.4rem; min-height: 1.2em; }
-    .footer { margin-top: 0.75rem; font-size: 0.75rem; color: var(--muted); display: flex; justify-content: space-between; }
+    .footer { margin-top: 0.75rem; font-size: 0.75rem; color: var(--muted); display: flex; justify-content: space-between; gap: 0.5rem; }
   </style>
 </head>
 <body>
   <h1>Nordl One — map widget shell</h1>
-  <p class="meta">Read-only catalog client · same contract as Live / Intelligence · not production One app</p>
+  <p class="meta">Read-only catalog client · Energy · Intelligence · Maritime · import MH370 registry via merge_catalog</p>
 
   <div class="row">
     <section class="card" id="widget">
@@ -66,7 +65,8 @@
         <input type="text" id="apiBase" value="http://127.0.0.1:8765" style="min-width:12rem" />
         <select id="dataset"></select>
         <button type="button" id="reload">Load</button>
-        <button type="button" class="secondary" id="expand">Expand → viewer</button>
+        <button type="button" class="secondary" id="expandPlanar">Expand planar</button>
+        <button type="button" class="secondary" id="expandGlobe">Expand globe</button>
       </div>
       <div class="status" id="status"></div>
       <div class="legend" id="legend"></div>
@@ -76,16 +76,16 @@
       </div>
     </section>
 
-    <section class="card" style="max-width:320px">
+    <section class="card" style="max-width:340px">
       <div class="title" style="font-size:0.95rem">Wire-up</div>
       <div class="legend">
         <ol style="margin:0.4rem 0 0 1rem; padding:0; color:var(--muted)">
           <li><code>python shared/geoengine/publish_production_demo.py /tmp/nordl-prod-catalog</code></li>
+          <li>Optional: <code>merge_catalog.py … --layer /tmp/mh370-registry-map/layer.json</code></li>
           <li><code>python shared/geoengine/serve_catalog.py /tmp/nordl-prod-catalog --port 8765</code></li>
-          <li>Load this page; pick energy or intelligence dataset</li>
+          <li>Open this page; switch datasets</li>
         </ol>
-        <p style="margin-top:0.75rem">Config shape: <code>fixtures/example-map-widget.json</code></p>
-        <p><a href="index.html">planar2d</a> · <a href="scene3d.html">scene3d</a> · <a href="globe.html">globe</a></p>
+        <p style="margin-top:0.75rem"><a href="index.html">planar2d</a> · <a href="scene3d.html">scene3d</a> · <a href="globe.html">globe</a></p>
       </div>
     </section>
   </div>
@@ -94,12 +94,14 @@
     const cv = document.getElementById('cv');
     const ctx = cv.getContext('2d');
     let currentDoc = null;
+    let currentId = null;
 
     function setStatus(t) { document.getElementById('status').textContent = t; }
 
     function boundsOf(doc) {
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       const touch = (x, y) => {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
         minX = Math.min(minX, x); maxX = Math.max(maxX, x);
         minY = Math.min(minY, y); maxY = Math.max(maxY, y);
       };
@@ -107,14 +109,16 @@
         for (const f of layer.features || []) {
           const g = f.geometry || {};
           if (g.type === 'point') touch(g.coordinates[0], g.coordinates[1]);
-          if (g.type === 'line') for (const c of g.coordinates) touch(c[0], c[1]);
-          if (g.type === 'network') {
+          if (g.type === 'line' || g.type === 'polygon')
+            for (const c of g.coordinates || []) touch(c[0], c[1]);
+          if (g.type === 'network')
             for (const n of g.nodes || []) touch(n.coordinates[0], n.coordinates[1]);
-          }
+          if (g.type === 'particles')
+            for (const it of g.items || []) touch(it.coordinates[0], it.coordinates[1]);
         }
       }
       if (!Number.isFinite(minX)) return { minX: -10, minY: -10, maxX: 10, maxY: 10 };
-      const pad = 15;
+      const pad = Math.max(2, 0.08 * Math.max(maxX - minX, maxY - minY, 1));
       return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
     }
 
@@ -125,10 +129,7 @@
       const s = Math.min(sx, sy);
       const ox = (w - (b.maxX - b.minX) * s) / 2;
       const oy = (h - (b.maxY - b.minY) * s) / 2;
-      return [
-        ox + (x - b.minX) * s,
-        h - (oy + (y - b.minY) * s),
-      ];
+      return [ox + (x - b.minX) * s, h - (oy + (y - b.minY) * s)];
     }
 
     function drawDoc(doc) {
@@ -147,6 +148,19 @@
           const g = f.geometry || {};
           ctx.strokeStyle = color;
           ctx.fillStyle = color;
+          if (g.type === 'polygon' && g.coordinates && g.coordinates.length) {
+            ctx.globalAlpha = 0.25;
+            ctx.beginPath();
+            g.coordinates.forEach((c, i) => {
+              const [px, py] = project(b, c[0], c[1]);
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            });
+            ctx.closePath();
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
           if (g.type === 'line' && g.coordinates) {
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -161,6 +175,14 @@
             ctx.beginPath();
             ctx.arc(px, py, 5, 0, Math.PI * 2);
             ctx.fill();
+          }
+          if (g.type === 'particles') {
+            for (const it of g.items || []) {
+              const [px, py] = project(b, it.coordinates[0], it.coordinates[1]);
+              ctx.beginPath();
+              ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
           if (g.type === 'network') {
             const nodes = Object.fromEntries((g.nodes || []).map(n => [n.id, n]));
@@ -189,6 +211,7 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       const sel = document.getElementById('dataset');
+      const prev = sel.value;
       sel.innerHTML = '';
       for (const d of data.datasets || []) {
         const opt = document.createElement('option');
@@ -196,30 +219,45 @@
         opt.textContent = d.title || d.id;
         sel.appendChild(opt);
       }
+      if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
       if (!sel.options.length) setStatus('No datasets in catalog');
     }
 
     async function loadSelected() {
       const base = document.getElementById('apiBase').value.replace(/\/$/, '');
       const id = document.getElementById('dataset').value;
+      currentId = id;
       if (!id) return setStatus('Pick a dataset');
       const res = await fetch(base + '/api/layers/' + encodeURIComponent(id));
       if (!res.ok) throw new Error('HTTP ' + res.status);
       drawDoc(await res.json());
     }
 
+    function expand(which) {
+      const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+      const q = new URLSearchParams({ api: base, dataset: currentId || '' });
+      window.open(which + '?' + q.toString(), '_blank');
+    }
+
     document.getElementById('reload').onclick = async () => {
-      try {
-        await refreshList();
-        await loadSelected();
-      } catch (e) { setStatus(String(e)); }
+      try { await refreshList(); await loadSelected(); }
+      catch (e) { setStatus(String(e)); }
     };
     document.getElementById('dataset').onchange = () => loadSelected().catch(e => setStatus(String(e)));
-    document.getElementById('expand').onclick = () => {
-      window.open('index.html', '_blank');
-    };
+    document.getElementById('expandPlanar').onclick = () => expand('index.html');
+    document.getElementById('expandGlobe').onclick = () => expand('globe.html');
 
-    refreshList().then(loadSelected).catch(e => setStatus(String(e) + ' — start catalog API first'));
+    const params = new URLSearchParams(location.search);
+    if (params.get('api')) document.getElementById('apiBase').value = params.get('api');
+
+    refreshList().then(async () => {
+      if (params.get('dataset')) {
+        const sel = document.getElementById('dataset');
+        if ([...sel.options].some(o => o.value === params.get('dataset')))
+          sel.value = params.get('dataset');
+      }
+      await loadSelected();
+    }).catch(e => setStatus(String(e) + ' — start catalog API first'));
   </script>
 </body>
 </html>
