@@ -7,7 +7,7 @@ Status: research prototype proposal, not a commercial release.
 - Canonical metadata: source, license, CRS, vertical datum, epoch, uncertainty, checksum.
 - Python/GDAL/Rasterio processing adapters; optional dependencies, no mandatory paid services.
 - Core: raster/vector transformations, terrain mesh, scenario comparison, connected inundation, vector fields (currents/flows), simple network graphs, uncertainty.
-- Outputs: GeoTIFF, GeoJSON, glTF; QGIS and Blender adapters; Three.js / MapLibre viewer.
+- Outputs: GeoTIFF, GeoJSON, glTF; QGIS and Blender adapters; canvas / Three.js / MapLibre viewers.
 - Local-first execution; cloud deployment and commercial licensing require separate decisions.
 - Shared interface: see `../SPATIAL-PRIMITIVES.md` and `../LAYER-SCHEMA.md`.
 
@@ -18,7 +18,10 @@ Historical Earth (DL001 pilot), Energy Atlas (power lines, transformers, demo fl
 G01 contracts and synthetic fixtures (Terrain + GridVectorField + spatial primitives + layer schema — started);
 G02 raster ingestion; G03 CRS and vertical datum checks; G04 terrain mesh; G05 scenario engine;
 G05b vector-field sampling (**bilinear + nearest done**) and simple network/flow graph (**tree demo allocation done**);
-G06 uncertainty; G07 export adapters (GeoJSON / layer.json drift demo started); G08 viewer + dashboard layer API; G09 independent benchmark;
+G06 uncertainty;
+G07 export adapters (**GeoJSON / layer.json for drift + energy demos; validate_layer.py**);
+G08 viewer + dashboard layer API (**offline canvas viewer for local-metric layers started**);
+G09 independent benchmark;
 G10 product feasibility and license review.
 
 ## DL001
