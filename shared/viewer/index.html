@@ -3,33 +3,47 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Nordl layer viewer (local metric)</title>
+  <title>Nordl map viewer</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; }
     body { margin: 0; background: #0f1419; color: #e7ecf1; }
     header { padding: 0.75rem 1rem; border-bottom: 1px solid #243041; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
     header h1 { font-size: 1rem; margin: 0; font-weight: 600; }
     header .meta { opacity: 0.75; font-size: 0.85rem; }
-    #wrap { display: grid; grid-template-columns: 220px 1fr; min-height: calc(100vh - 52px); }
+    #wrap { display: grid; grid-template-columns: 260px 1fr; min-height: calc(100vh - 52px); }
     aside { border-right: 1px solid #243041; padding: 0.75rem; overflow: auto; font-size: 0.85rem; }
+    aside h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; margin: 0.75rem 0 0.35rem; }
     aside label { display: flex; gap: 0.4rem; align-items: center; margin: 0.35rem 0; cursor: pointer; }
+    aside select, aside input[type=text] { width: 100%; box-sizing: border-box; margin: 0.25rem 0 0.5rem; background: #1a2330; color: inherit; border: 1px solid #314256; border-radius: 6px; padding: 0.35rem; }
     canvas { width: 100%; height: 100%; display: block; background: #15202b; }
-    .hint { padding: 1rem; opacity: 0.8; }
+    .hint { opacity: 0.8; line-height: 1.4; }
     button, input[type=file] { font: inherit; }
     button { background: #1d4f91; color: white; border: 0; border-radius: 6px; padding: 0.35rem 0.7rem; cursor: pointer; }
+    button.secondary { background: #243041; }
     #status { font-size: 0.8rem; opacity: 0.8; }
   </style>
 </head>
 <body>
   <header>
-    <h1>Nordl layer viewer</h1>
-    <span class="meta">local metric · nordl.layer.v0 · offline</span>
-    <input type="file" id="file" accept="application/json,.json" />
+    <h1>Nordl map viewer</h1>
+    <span class="meta">planar2d · layer catalog · offline file</span>
     <button type="button" id="fit">Fit</button>
-    <span id="status">Load a layer.json</span>
+    <span id="status">Load a catalog API or layer.json</span>
   </header>
   <div id="wrap">
-    <aside id="layers"><div class="hint">Layers appear here after load.</div></aside>
+    <aside>
+      <h2>Catalog API</h2>
+      <input type="text" id="apiBase" value="http://127.0.0.1:8765" placeholder="http://127.0.0.1:8765" />
+      <button type="button" id="loadCatalog">List layers</button>
+      <select id="datasetSelect" size="4"></select>
+      <button type="button" id="loadDataset" class="secondary">Open selected</button>
+      <h2>File</h2>
+      <input type="file" id="file" accept="application/json,.json" />
+      <h2>Layers</h2>
+      <div id="layers"><div class="hint">Energy, drift, intelligence overlays toggle here.</div></div>
+      <h2>Views (roadmap)</h2>
+      <div class="hint">planar2d active · scene3d / globe use the same layer JSON with placement transforms later.</div>
+    </aside>
     <canvas id="c" width="1200" height="800"></canvas>
   </div>
   <script>
@@ -37,9 +51,10 @@
   const ctx = canvas.getContext('2d');
   const layerBox = document.getElementById('layers');
   const status = document.getElementById('status');
+  const datasetSelect = document.getElementById('datasetSelect');
   let doc = null;
   let enabled = {};
-  let view = { scale: 4, ox: 80, oy: 400 }; // y flipped in draw
+  let view = { scale: 4, ox: 80, oy: 400 };
 
   function resize() {
     const r = canvas.parentElement.getBoundingClientRect();
@@ -62,6 +77,7 @@
       minY = Math.min(minY, y); maxY = Math.max(maxY, y);
     };
     for (const layer of d.layers || []) {
+      if (enabled[layer.id] === false) continue;
       for (const f of layer.features || []) {
         const g = f.geometry || {};
         if (g.type === 'point') add(g.coordinates[0], g.coordinates[1]);
@@ -218,25 +234,51 @@
   function loadDoc(obj) {
     doc = obj;
     enabled = {};
-    status.textContent = `${doc.title || doc.id || 'layer'} · ${doc.source || ''}`;
+    status.textContent = `${doc.title || doc.id || 'layer'} · ${(doc.modules || []).join(', ') || doc.source || ''}`;
     renderLayerToggles();
     fit();
+  }
+
+  async function loadCatalog() {
+    const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+    status.textContent = 'Fetching catalog…';
+    const res = await fetch(base + '/api/layers');
+    if (!res.ok) throw new Error('catalog HTTP ' + res.status);
+    const data = await res.json();
+    datasetSelect.innerHTML = '';
+    for (const ds of data.datasets || []) {
+      const opt = document.createElement('option');
+      opt.value = ds.id;
+      opt.textContent = `${ds.title || ds.id}`;
+      datasetSelect.appendChild(opt);
+    }
+    status.textContent = `${(data.datasets || []).length} dataset(s)`;
+  }
+
+  async function loadSelectedDataset() {
+    const id = datasetSelect.value;
+    if (!id) return;
+    const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+    status.textContent = 'Loading ' + id + '…';
+    const res = await fetch(base + '/api/layers/' + encodeURIComponent(id));
+    if (!res.ok) throw new Error('layer HTTP ' + res.status);
+    loadDoc(await res.json());
   }
 
   document.getElementById('file').addEventListener('change', async (ev) => {
     const f = ev.target.files && ev.target.files[0];
     if (!f) return;
     try {
-      const text = await f.text();
-      loadDoc(JSON.parse(text));
+      loadDoc(JSON.parse(await f.text()));
     } catch (e) {
       status.textContent = 'Failed to parse JSON';
       console.error(e);
     }
   });
   document.getElementById('fit').addEventListener('click', fit);
+  document.getElementById('loadCatalog').addEventListener('click', () => loadCatalog().catch(e => { status.textContent = String(e); }));
+  document.getElementById('loadDataset').addEventListener('click', () => loadSelectedDataset().catch(e => { status.textContent = String(e); }));
 
-  // pan
   let dragging = false, lastX = 0, lastY = 0;
   canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointerup', () => { dragging = false; });
