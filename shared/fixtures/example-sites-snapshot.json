@@ -1,0 +1,25 @@
+{
+  "id": "example-live-sites-v0",
+  "title": "Example sites (file drop only)",
+  "source": "fixture",
+  "license": "original",
+  "modules": ["energy"],
+  "placement": {
+    "lon_deg": 10.75,
+    "lat_deg": 59.91,
+    "heading_deg": 0.0,
+    "source": "fixture",
+    "license": "original",
+    "method": "equirectangular_small_site",
+    "note": "Demo only"
+  },
+  "sites": [
+    {"id": "sub-a", "label": "Substation A", "x": 0, "y": 0, "kind": "transformer"},
+    {"id": "load-1", "label": "Load 1", "x": 80, "y": 20, "kind": "load"},
+    {"id": "load-2", "label": "Load 2", "x": 80, "y": -25, "kind": "load"}
+  ],
+  "lines": [
+    {"id": "f1", "from": "sub-a", "to": "load-1"},
+    {"id": "f2", "from": "sub-a", "to": "load-2"}
+  ]
+}
