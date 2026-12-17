@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nordl split view</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    body.nordl-dark { margin: 0; height: 100vh; display: flex; flex-direction: column; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center;
+      padding: 0.6rem 1rem; border-bottom: 1px solid var(--nordl-border);
+      background: var(--nordl-panel);
+    }
+    header h1 { font-size: 1rem; margin: 0; }
+    #frames { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+    iframe { border: 0; width: 100%; height: 100%; background: #05080f; }
+    #frames.stack { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  </style>
+</head>
+<body class="nordl-dark">
+  <header>
+    <h1>Nordl split</h1>
+    <span class="muted">planar + globe</span>
+    <a href="index.html">planar only</a>
+    <a href="globe.html">globe only</a>
+    <a href="map_widget.html">widget</a>
+    <input type="text" id="api" value="http://127.0.0.1:9876" style="min-width:12rem" />
+    <input type="text" id="dataset" placeholder="dataset id" style="min-width:14rem" />
+    <button type="button" id="go">Load both</button>
+    <button type="button" class="secondary" id="stack">Stack / side</button>
+  </header>
+  <div id="frames">
+    <iframe id="left" title="planar"></iframe>
+    <iframe id="right" title="globe"></iframe>
+  </div>
+  <script>
+    const frames = document.getElementById('frames');
+    function load() {
+      const api = document.getElementById('api').value.trim();
+      const ds = document.getElementById('dataset').value.trim();
+      const q = new URLSearchParams();
+      if (api) q.set('api', api);
+      if (ds) q.set('dataset', ds);
+      const s = q.toString();
+      document.getElementById('left').src = 'index.html' + (s ? '?' + s : '');
+      document.getElementById('right').src = 'globe.html' + (s ? '?' + s : '');
+    }
+    document.getElementById('go').onclick = load;
+    document.getElementById('stack').onclick = () => frames.classList.toggle('stack');
+    const q = new URLSearchParams(location.search);
+    if (q.get('api')) document.getElementById('api').value = q.get('api');
+    if (q.get('dataset')) document.getElementById('dataset').value = q.get('dataset');
+    load();
+  </script>
+</body>
+</html>
