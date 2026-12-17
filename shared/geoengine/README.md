@@ -2,72 +2,57 @@
 
 Standard-library Python synthetic baseline for Nordl spatial work.
 
-Run tests from repository root:
+Architecture for the full map system (2D / 3D / globe, catalog API, Stockwatch-style
+intelligence overlays): see `../MAP-SYSTEM.md`.
 
 ```bash
 python -m unittest discover -s shared/geoengine -v
 ```
 
-## Demos
+## End-to-end demo (combined energy + drift)
 
 ```bash
-# Drift particles → GeoJSON + layer.json
-python shared/geoengine/demo_drift.py /tmp/nordl-drift-demo
-
-# Energy feeder Network → layer.json with demo flows
-python shared/geoengine/demo_energy.py /tmp/nordl-energy-demo
-
-# Validate a layer document
-python shared/geoengine/validate_layer.py /tmp/nordl-energy-demo/layer.json
+python shared/geoengine/demo_combined.py /tmp/nordl-map-demo
+python shared/geoengine/serve_catalog.py /tmp/nordl-map-demo --port 8765
+# open shared/viewer/index.html → List layers → Open selected
+# or load /tmp/nordl-map-demo/layer.json from the file picker
 ```
 
-Offline viewer (open in a browser, then choose a `layer.json` file):
+API:
 
-- `shared/viewer/index.html`
+- `GET /api/health`
+- `GET /api/catalog`
+- `GET /api/layers`
+- `GET /api/layers/{id}`
 
-Example static fixture: `shared/fixtures/example-energy-layer.json`.
+## Other demos
+
+```bash
+python shared/geoengine/demo_drift.py /tmp/nordl-drift-demo
+python shared/geoengine/demo_energy.py /tmp/nordl-energy-demo
+python shared/geoengine/validate_layer.py /tmp/nordl-map-demo/layer.json
+```
+
+Fixtures:
+
+- `shared/fixtures/example-energy-layer.json`
+- `shared/fixtures/example-intelligence-layer.json` (Stockwatch-like relationship sketch)
 
 ## What exists
 
 | Module | Role |
 |--------|------|
-| `core.py` | `Terrain` — elevation grid, mesh, connected-water inundation |
-| `fields.py` | `GridVectorField`, `constant_field` — velocity / current / flow fields |
-| `network.py` | `Network` — connectivity, components, demo tree flow allocation |
-| `scenario.py` | Deterministic water-level scenario comparison |
-| `raster.py` | Optional GeoTIFF loader (strict projected metric CRS) |
-| `export.py` | Local-coordinate OBJ export |
-| `validate_layer.py` | Structural checks for `nordl.layer.v0` |
-| `demo.py` | Synthetic Studio terrain dataset |
-| `demo_drift.py` | Current grid → particle tracks → GeoJSON / layer export |
-| `demo_energy.py` | Feeder network → layer.json with flow labels |
+| `core.py` | Terrain mesh + inundation |
+| `fields.py` | Vector / current fields |
+| `network.py` | Graphs + demo tree flows |
+| `catalog.py` / `serve_catalog.py` | Dataset index + thin HTTP API |
+| `demo_combined.py` | Multi-layer energy + drift document |
+| `demo_energy.py` / `demo_drift.py` | Domain demos |
+| `validate_layer.py` | `nordl.layer.v0` checks |
+| `../viewer/index.html` | Planar2d viewer (file + API) |
 
-Mesh coordinates are **local metric offsets**, not georeferenced by default.
-Connected water is static four-neighbour inundation, not hydrodynamics.
-Network flow allocation is a **tree illustration only**, not power-system analysis.
+## Limits
 
-## Vector field contract
-
-Any field used by advection or flow tools must support:
-
-```text
-field(t, x, y) -> (u, v)   # metres, seconds, m/s
-```
-
-`GridVectorField` stores a regular u/v grid and is callable with that signature.
-Default interpolation is **bilinear**; set `interpolation="nearest"` for nearest-neighbour.
-
-Shared docs:
-
-- `../SPATIAL-PRIMITIVES.md` — core interface (Terrain, fields, advection, layers)
-- `../LAYER-SCHEMA.md` — dashboard / user overlay JSON (`nordl.layer.v0`)
-- `../viewer/index.html` — minimal canvas viewer for local-metric layers
-
-## Limits (intentional)
-
-- No real terrain, CRS transformation, datum conversion or production raster pipeline yet.
-- Out-of-domain samples raise (no silent extrapolation).
-- Viewer is local-metric only (not MapLibre / WGS84).
-- No paid services or mandatory external dependencies for the core path.
-
-See `ROADMAP.md` for G01–G10 milestones.
+- Local-metric planar viewer first; scene3d / globe need placement anchors (documented in MAP-SYSTEM).
+- Demo flows are not operational power analysis; drift is synthetic only.
+- Catalog server has no auth (research use).
