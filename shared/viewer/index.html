@@ -4,345 +4,94 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Nordl map viewer</title>
+  <link rel="stylesheet" href="theme.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-    body { margin: 0; background: #0f1419; color: #e7ecf1; }
-    header { padding: 0.75rem 1rem; border-bottom: 1px solid #243041; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+    body.nordl-dark { min-height: 100vh; }
+    header {
+      height: var(--nordl-header-h); box-sizing: border-box; padding: 0 1rem;
+      border-bottom: 1px solid var(--nordl-border); display: flex; flex-wrap: wrap;
+      gap: 0.65rem; align-items: center; background: var(--nordl-panel);
+    }
     header h1 { font-size: 1rem; margin: 0; font-weight: 600; }
-    header .meta { opacity: 0.75; font-size: 0.85rem; }
-    header a { color: #7fdbff; }
-    #wrap { display: grid; grid-template-columns: 260px 1fr; min-height: calc(100vh - 52px); }
-    aside { border-right: 1px solid #243041; padding: 0.75rem; overflow: auto; font-size: 0.85rem; }
-    aside h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; margin: 0.75rem 0 0.35rem; }
+    header .meta { font-size: 0.85rem; color: var(--nordl-muted); }
+    #wrap { display: grid; grid-template-columns: 270px 1fr 300px; height: calc(100vh - var(--nordl-header-h)); }
+    aside, #detail {
+      padding: 0.75rem; overflow: auto; font-size: 0.85rem; background: var(--nordl-panel-2);
+    }
+    aside { border-right: 1px solid var(--nordl-border); }
+    #detail { border-left: 1px solid var(--nordl-border); }
+    aside h2, #detail h2 {
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--nordl-muted); margin: 0.85rem 0 0.35rem;
+    }
+    aside h2:first-child { margin-top: 0; }
     aside label { display: flex; gap: 0.4rem; align-items: center; margin: 0.35rem 0; cursor: pointer; }
-    aside select, aside input[type=text] { width: 100%; box-sizing: border-box; margin: 0.25rem 0 0.5rem; background: #1a2330; color: inherit; border: 1px solid #314256; border-radius: 6px; padding: 0.35rem; }
-    canvas { width: 100%; height: 100%; display: block; background: #15202b; }
-    .hint { opacity: 0.8; line-height: 1.4; }
-    button, input[type=file] { font: inherit; }
-    button { background: #1d4f91; color: white; border: 0; border-radius: 6px; padding: 0.35rem 0.7rem; cursor: pointer; }
-    button.secondary { background: #243041; }
-    #status { font-size: 0.8rem; opacity: 0.8; }
+    aside select, aside input[type=text] { width: 100%; box-sizing: border-box; margin: 0.25rem 0 0.5rem; }
+    #stage { position: relative; min-width: 0; background: #0a121c; }
+    #c { width: 100%; height: 100%; display: block; }
+    #map { position: absolute; inset: 0; display: none; z-index: 1; }
+    #map.active { display: block; }
+    #c.hidden { visibility: hidden; }
+    #timeBar {
+      position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 5;
+      background: #0f1724ee; border: 1px solid var(--nordl-border); border-radius: 8px;
+      padding: 0.5rem 0.75rem; display: none; align-items: center; gap: 0.75rem;
+    }
+    #timeBar.on { display: flex; }
+    #timeBar input { flex: 1; }
+    #status { font-size: 0.8rem; color: var(--nordl-muted); }
+    #detail .kv { display: grid; grid-template-columns: 90px 1fr; gap: 0.25rem 0.5rem; margin: 0.35rem 0; }
+    #detail .kv span:first-child { color: var(--nordl-muted); }
+    #detail pre {
+      background: #0a1018; border: 1px solid var(--nordl-border); border-radius: 6px;
+      padding: 0.5rem; overflow: auto; font-size: 0.75rem; max-height: 40vh;
+    }
   </style>
 </head>
-<body>
+<body class="nordl-dark">
   <header>
     <h1>Nordl map viewer</h1>
-    <span class="meta">planar2d · catalog · offline</span>
+    <span class="meta">planar2d · catalog</span>
     <a href="map_widget.html">widget</a>
     <a href="scene3d.html">scene3d</a>
     <a href="globe.html">globe</a>
+    <a href="split.html">split</a>
     <button type="button" id="fit">Fit</button>
-    <span id="status">Load a catalog API or layer.json</span>
+    <button type="button" class="secondary" id="modeLocal">Local</button>
+    <button type="button" class="secondary" id="modeGeo">Geo basemap</button>
+    <span id="status">Load catalog or layer.json</span>
   </header>
   <div id="wrap">
     <aside>
       <h2>Catalog API</h2>
-      <input type="text" id="apiBase" value="http://127.0.0.1:8765" placeholder="http://127.0.0.1:8765" />
+      <input type="text" id="apiBase" value="http://127.0.0.1:9876" />
       <button type="button" id="loadCatalog">List layers</button>
       <select id="datasetSelect" size="6"></select>
       <button type="button" id="loadDataset" class="secondary">Open selected</button>
       <h2>File</h2>
       <input type="file" id="file" accept="application/json,.json" />
       <h2>Layers</h2>
-      <div id="layers"><div class="hint">Energy, maritime, intelligence overlays toggle here.</div></div>
-      <h2>Deep link</h2>
-      <div class="hint">Supports <code>?api=…&dataset=…</code> from the map widget Expand button.</div>
+      <div id="layers" class="muted">Toggles after load.</div>
+      <h2>Display</h2>
+      <label><input type="checkbox" id="clusterPts" checked /> Cluster points (≥12)</label>
+      <label><input type="checkbox" id="showLabels" checked /> Labels</label>
     </aside>
-    <canvas id="c" width="1200" height="800"></canvas>
+    <div id="stage">
+      <canvas id="c" width="1200" height="800"></canvas>
+      <div id="map"></div>
+      <div id="timeBar">
+        <span class="muted">t</span>
+        <input type="range" id="timeSlider" min="0" max="0" value="0" step="1" />
+        <span id="timeLabel" class="muted">—</span>
+      </div>
+    </div>
+    <aside id="detail">
+      <h2>Feature</h2>
+      <div id="detailBody" class="muted">Click a point, line, or node.</div>
+    </aside>
   </div>
-  <script>
-  const canvas = document.getElementById('c');
-  const ctx = canvas.getContext('2d');
-  const layerBox = document.getElementById('layers');
-  const status = document.getElementById('status');
-  const datasetSelect = document.getElementById('datasetSelect');
-  let doc = null;
-  let enabled = {};
-  let view = { scale: 4, ox: 80, oy: 400 };
-
-  function resize() {
-    const r = canvas.parentElement.getBoundingClientRect();
-    canvas.width = Math.max(640, r.width * devicePixelRatio);
-    canvas.height = Math.max(480, r.height * devicePixelRatio);
-    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    draw();
-  }
-  window.addEventListener('resize', resize);
-
-  function worldToScreen(x, y) {
-    return [view.ox + x * view.scale, view.oy - y * view.scale];
-  }
-
-  function collectBounds(d) {
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    const add = (x, y) => {
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-    };
-    for (const layer of d.layers || []) {
-      if (enabled[layer.id] === false) continue;
-      for (const f of layer.features || []) {
-        const g = f.geometry || {};
-        if (g.type === 'point') add(g.coordinates[0], g.coordinates[1]);
-        if (g.type === 'line' || g.type === 'polygon') for (const p of g.coordinates || []) add(p[0], p[1]);
-        if (g.type === 'network') for (const n of g.nodes || []) add(n.coordinates[0], n.coordinates[1]);
-        if (g.type === 'particles') for (const it of g.items || []) add(it.coordinates[0], it.coordinates[1]);
-      }
-    }
-    if (!Number.isFinite(minX)) return null;
-    return { minX, minY, maxX, maxY };
-  }
-
-  function fit() {
-    if (!doc) return;
-    const b = collectBounds(doc);
-    if (!b) return;
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    const bw = Math.max(1e-6, b.maxX - b.minX);
-    const bh = Math.max(1e-6, b.maxY - b.minY);
-    const pad = 40;
-    view.scale = Math.min((w - 2 * pad) / bw, (h - 2 * pad) / bh);
-    view.ox = pad - b.minX * view.scale;
-    view.oy = h - pad + b.minY * view.scale;
-    draw();
-  }
-
-  function drawGrid() {
-    ctx.save();
-    ctx.strokeStyle = '#1e2a38';
-    ctx.lineWidth = 1;
-    const step = 10;
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    for (let x = -200; x <= 200; x += step) {
-      const [sx] = worldToScreen(x, 0);
-      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
-    }
-    for (let y = -200; y <= 200; y += step) {
-      const [, sy] = worldToScreen(0, y);
-      ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function drawArrow(x0, y0, x1, y1, color) {
-    const [sx0, sy0] = worldToScreen(x0, y0);
-    const [sx1, sy1] = worldToScreen(x1, y1);
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx1, sy1); ctx.stroke();
-    const ang = Math.atan2(sy1 - sy0, sx1 - sx0);
-    const ah = 8;
-    ctx.beginPath();
-    ctx.moveTo(sx1, sy1);
-    ctx.lineTo(sx1 - ah * Math.cos(ang - 0.4), sy1 - ah * Math.sin(ang - 0.4));
-    ctx.lineTo(sx1 - ah * Math.cos(ang + 0.4), sy1 - ah * Math.sin(ang + 0.4));
-    ctx.closePath(); ctx.fill();
-  }
-
-  function draw() {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    ctx.clearRect(0, 0, w, h);
-    drawGrid();
-    if (!doc) return;
-    for (const layer of doc.layers || []) {
-      if (enabled[layer.id] === false) continue;
-      const color = (layer.style_hint && layer.style_hint.color) || '#7fdbff';
-      const width = (layer.style_hint && layer.style_hint.width) || 2;
-      for (const f of layer.features || []) {
-        const g = f.geometry || {};
-        if (g.type === 'polygon') {
-          const coords = g.coordinates || [];
-          if (coords.length < 3) continue;
-          ctx.beginPath();
-          coords.forEach((p, i) => {
-            const [sx, sy] = worldToScreen(p[0], p[1]);
-            if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-          });
-          ctx.closePath();
-          ctx.fillStyle = color;
-          ctx.globalAlpha = 0.25;
-          ctx.fill();
-          ctx.globalAlpha = 1;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = width;
-          ctx.stroke();
-        }
-        if (g.type === 'line') {
-          const coords = g.coordinates || [];
-          if (coords.length < 2) continue;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = width;
-          ctx.beginPath();
-          coords.forEach((p, i) => {
-            const [sx, sy] = worldToScreen(p[0], p[1]);
-            if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-          });
-          ctx.stroke();
-          const flow = f.properties && f.properties.flow_demo;
-          if (typeof flow === 'number' && coords.length >= 2) {
-            const a = coords[0], b = coords[coords.length - 1];
-            const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-            const [sx, sy] = worldToScreen(mx, my);
-            ctx.fillStyle = '#f0f3f6';
-            ctx.font = '12px system-ui';
-            ctx.fillText(String(flow), sx + 6, sy - 6);
-          }
-        }
-        if (g.type === 'point') {
-          const [sx, sy] = worldToScreen(g.coordinates[0], g.coordinates[1]);
-          ctx.fillStyle = color;
-          ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill();
-          const label = (f.properties && (f.properties.label || f.properties.kind)) || f.id;
-          ctx.fillStyle = '#dce3ea';
-          ctx.font = '12px system-ui';
-          ctx.fillText(label, sx + 8, sy - 8);
-        }
-        if (g.type === 'network') {
-          const nodes = Object.fromEntries((g.nodes || []).map(n => [n.id, n]));
-          for (const e of g.edges || []) {
-            const a = nodes[e.from], b = nodes[e.to];
-            if (!a || !b) continue;
-            drawArrow(a.coordinates[0], a.coordinates[1], b.coordinates[0], b.coordinates[1], color);
-          }
-          for (const n of g.nodes || []) {
-            const [sx, sy] = worldToScreen(n.coordinates[0], n.coordinates[1]);
-            ctx.fillStyle = n.kind === 'source' ? '#2ecc71' : n.kind === 'load' ? '#e74c3c' : '#3498db';
-            ctx.beginPath(); ctx.arc(sx, sy, 7, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#fff';
-            ctx.font = '11px system-ui';
-            ctx.fillText(n.id, sx + 9, sy + 4);
-          }
-        }
-        if (g.type === 'particles') {
-          const byId = {};
-          for (const it of g.items || []) {
-            (byId[it.id] || (byId[it.id] = [])).push(it);
-          }
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 2;
-          for (const id of Object.keys(byId)) {
-            const items = byId[id].slice().sort((a, b) => (a.t || 0) - (b.t || 0));
-            ctx.beginPath();
-            items.forEach((it, i) => {
-              const [sx, sy] = worldToScreen(it.coordinates[0], it.coordinates[1]);
-              if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-            });
-            ctx.stroke();
-          }
-        }
-      }
-    }
-  }
-
-  function renderLayerToggles() {
-    layerBox.innerHTML = '';
-    if (!doc) return;
-    for (const layer of doc.layers || []) {
-      if (enabled[layer.id] === undefined) enabled[layer.id] = true;
-      const lab = document.createElement('label');
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = enabled[layer.id];
-      cb.addEventListener('change', () => { enabled[layer.id] = cb.checked; draw(); });
-      lab.appendChild(cb);
-      lab.appendChild(document.createTextNode(`${layer.title || layer.id} (${layer.type})`));
-      layerBox.appendChild(lab);
-    }
-  }
-
-  function loadDoc(obj) {
-    doc = obj;
-    enabled = {};
-    const place = doc.placement || (doc.domain && doc.domain.placement);
-    status.textContent = `${doc.title || doc.id || 'layer'}` +
-      (place ? ` · ${place.lat_deg}, ${place.lon_deg}` : '') +
-      ` · ${(doc.modules || []).join(', ') || doc.source || ''}`;
-    renderLayerToggles();
-    fit();
-  }
-
-  async function loadCatalog() {
-    const base = document.getElementById('apiBase').value.replace(/\/$/, '');
-    status.textContent = 'Fetching catalog…';
-    const res = await fetch(base + '/api/layers');
-    if (!res.ok) throw new Error('catalog HTTP ' + res.status);
-    const data = await res.json();
-    datasetSelect.innerHTML = '';
-    for (const ds of data.datasets || []) {
-      const opt = document.createElement('option');
-      opt.value = ds.id;
-      opt.textContent = `${ds.title || ds.id}`;
-      datasetSelect.appendChild(opt);
-    }
-    status.textContent = `${(data.datasets || []).length} dataset(s)`;
-  }
-
-  async function loadSelectedDataset() {
-    const id = datasetSelect.value;
-    if (!id) return;
-    const base = document.getElementById('apiBase').value.replace(/\/$/, '');
-    status.textContent = 'Loading ' + id + '…';
-    const res = await fetch(base + '/api/layers/' + encodeURIComponent(id));
-    if (!res.ok) throw new Error('layer HTTP ' + res.status);
-    loadDoc(await res.json());
-  }
-
-  document.getElementById('file').addEventListener('change', async (ev) => {
-    const f = ev.target.files && ev.target.files[0];
-    if (!f) return;
-    try {
-      loadDoc(JSON.parse(await f.text()));
-    } catch (e) {
-      status.textContent = 'Failed to parse JSON';
-      console.error(e);
-    }
-  });
-  document.getElementById('fit').addEventListener('click', fit);
-  document.getElementById('loadCatalog').addEventListener('click', () => loadCatalog().catch(e => { status.textContent = String(e); }));
-  document.getElementById('loadDataset').addEventListener('click', () => loadSelectedDataset().catch(e => { status.textContent = String(e); }));
-  datasetSelect.addEventListener('dblclick', () => loadSelectedDataset().catch(e => { status.textContent = String(e); }));
-
-  let dragging = false, lastX = 0, lastY = 0;
-  canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointerup', () => { dragging = false; });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    view.ox += e.clientX - lastX;
-    view.oy += e.clientY - lastY;
-    lastX = e.clientX; lastY = e.clientY;
-    draw();
-  });
-  canvas.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.1 : 0.9;
-    const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-    const wx = (mx - view.ox) / view.scale;
-    const wy = (view.oy - my) / view.scale;
-    view.scale *= factor;
-    view.ox = mx - wx * view.scale;
-    view.oy = my + wy * view.scale;
-    draw();
-  }, { passive: false });
-
-  resize();
-
-  // Deep link from map widget: ?api=&dataset=
-  (async function bootFromQuery() {
-    const q = new URLSearchParams(location.search);
-    if (q.get('api')) document.getElementById('apiBase').value = q.get('api');
-    try {
-      await loadCatalog();
-      if (q.get('dataset')) {
-        datasetSelect.value = q.get('dataset');
-        await loadSelectedDataset();
-      }
-    } catch (e) {
-      if (q.get('api') || q.get('dataset')) status.textContent = String(e);
-    }
-  })();
-  </script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="planar-app.js"></script>
 </body>
 </html>
