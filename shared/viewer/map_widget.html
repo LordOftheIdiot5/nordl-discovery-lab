@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nordl map widget shell</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1220;
+      --card: #121a28;
+      --border: #243041;
+      --text: #e7ecf1;
+      --muted: #8b9bb0;
+      --accent: #2dd4bf;
+      --chip: #1d4f91;
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+    }
+    body { margin: 0; background: #05080f; color: var(--text); min-height: 100vh; padding: 1.25rem; }
+    h1 { font-size: 1rem; font-weight: 600; margin: 0 0 0.35rem; }
+    .meta { color: var(--muted); font-size: 0.85rem; margin-bottom: 1rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem 1rem;
+      width: min(420px, 100%);
+      box-shadow: 0 8px 24px #0006;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+    .badge {
+      font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0.15rem 0.5rem;
+    }
+    .title { font-size: 1.05rem; font-weight: 600; margin: 0.4rem 0 0.15rem; }
+    .sub { font-size: 0.8rem; color: var(--muted); }
+    canvas { width: 100%; height: 220px; background: #0a1018; border-radius: 8px; margin-top: 0.75rem; display: block; }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.65rem; align-items: center; }
+    select, input, button {
+      font: inherit; background: #1a2330; color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.5rem;
+    }
+    button { background: var(--chip); border-color: transparent; cursor: pointer; }
+    button.secondary { background: #243041; }
+    a { color: #7fdbff; }
+    .legend { font-size: 0.75rem; color: var(--muted); margin-top: 0.5rem; line-height: 1.4; }
+    .status { font-size: 0.8rem; color: var(--accent); margin-top: 0.4rem; min-height: 1.2em; }
+    .footer { margin-top: 0.75rem; font-size: 0.75rem; color: var(--muted); display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <h1>Nordl One — map widget shell</h1>
+  <p class="meta">Read-only catalog client · same contract as Live / Intelligence · not production One app</p>
+
+  <div class="row">
+    <section class="card" id="widget">
+      <div class="card-head">
+        <span class="badge">Nordl map</span>
+        <span class="badge" id="viewBadge">planar2d</span>
+      </div>
+      <div class="title" id="title">Loading…</div>
+      <div class="sub" id="subtitle">catalog</div>
+      <canvas id="cv" width="800" height="440"></canvas>
+      <div class="controls">
+        <input type="text" id="apiBase" value="http://127.0.0.1:8765" style="min-width:12rem" />
+        <select id="dataset"></select>
+        <button type="button" id="reload">Load</button>
+        <button type="button" class="secondary" id="expand">Expand → viewer</button>
+      </div>
+      <div class="status" id="status"></div>
+      <div class="legend" id="legend"></div>
+      <div class="footer">
+        <span>Data & source</span>
+        <span id="srcLine">—</span>
+      </div>
+    </section>
+
+    <section class="card" style="max-width:320px">
+      <div class="title" style="font-size:0.95rem">Wire-up</div>
+      <div class="legend">
+        <ol style="margin:0.4rem 0 0 1rem; padding:0; color:var(--muted)">
+          <li><code>python shared/geoengine/publish_production_demo.py /tmp/nordl-prod-catalog</code></li>
+          <li><code>python shared/geoengine/serve_catalog.py /tmp/nordl-prod-catalog --port 8765</code></li>
+          <li>Load this page; pick energy or intelligence dataset</li>
+        </ol>
+        <p style="margin-top:0.75rem">Config shape: <code>fixtures/example-map-widget.json</code></p>
+        <p><a href="index.html">planar2d</a> · <a href="scene3d.html">scene3d</a> · <a href="globe.html">globe</a></p>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const cv = document.getElementById('cv');
+    const ctx = cv.getContext('2d');
+    let currentDoc = null;
+
+    function setStatus(t) { document.getElementById('status').textContent = t; }
+
+    function boundsOf(doc) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      const touch = (x, y) => {
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      };
+      for (const layer of doc.layers || []) {
+        for (const f of layer.features || []) {
+          const g = f.geometry || {};
+          if (g.type === 'point') touch(g.coordinates[0], g.coordinates[1]);
+          if (g.type === 'line') for (const c of g.coordinates) touch(c[0], c[1]);
+          if (g.type === 'network') {
+            for (const n of g.nodes || []) touch(n.coordinates[0], n.coordinates[1]);
+          }
+        }
+      }
+      if (!Number.isFinite(minX)) return { minX: -10, minY: -10, maxX: 10, maxY: 10 };
+      const pad = 15;
+      return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+    }
+
+    function project(b, x, y) {
+      const w = cv.width, h = cv.height;
+      const sx = w / Math.max(1e-6, b.maxX - b.minX);
+      const sy = h / Math.max(1e-6, b.maxY - b.minY);
+      const s = Math.min(sx, sy);
+      const ox = (w - (b.maxX - b.minX) * s) / 2;
+      const oy = (h - (b.maxY - b.minY) * s) / 2;
+      return [
+        ox + (x - b.minX) * s,
+        h - (oy + (y - b.minY) * s),
+      ];
+    }
+
+    function drawDoc(doc) {
+      currentDoc = doc;
+      document.getElementById('title').textContent = doc.title || doc.id;
+      document.getElementById('subtitle').textContent = (doc.modules || []).join(' · ') || 'layer';
+      document.getElementById('srcLine').textContent = (doc.source || '') + ' · ' + (doc.license || '');
+      const b = boundsOf(doc);
+      ctx.fillStyle = '#0a1018';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      const legend = [];
+      for (const layer of doc.layers || []) {
+        const color = (layer.style_hint && layer.style_hint.color) || '#2dd4bf';
+        legend.push(layer.title || layer.id);
+        for (const f of layer.features || []) {
+          const g = f.geometry || {};
+          ctx.strokeStyle = color;
+          ctx.fillStyle = color;
+          if (g.type === 'line' && g.coordinates) {
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            g.coordinates.forEach((c, i) => {
+              const [px, py] = project(b, c[0], c[1]);
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            });
+            ctx.stroke();
+          }
+          if (g.type === 'point') {
+            const [px, py] = project(b, g.coordinates[0], g.coordinates[1]);
+            ctx.beginPath();
+            ctx.arc(px, py, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (g.type === 'network') {
+            const nodes = Object.fromEntries((g.nodes || []).map(n => [n.id, n]));
+            ctx.lineWidth = 2;
+            for (const e of g.edges || []) {
+              const a = nodes[e.from], bn = nodes[e.to];
+              if (!a || !bn) continue;
+              const [x1, y1] = project(b, a.coordinates[0], a.coordinates[1]);
+              const [x2, y2] = project(b, bn.coordinates[0], bn.coordinates[1]);
+              ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            }
+            for (const n of g.nodes || []) {
+              const [px, py] = project(b, n.coordinates[0], n.coordinates[1]);
+              ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+        }
+      }
+      document.getElementById('legend').textContent = legend.join(' · ');
+      setStatus((doc.disclaimer || 'Loaded') + (doc.placement ? ' · has placement' : ''));
+    }
+
+    async function refreshList() {
+      const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+      const res = await fetch(base + '/api/layers');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const sel = document.getElementById('dataset');
+      sel.innerHTML = '';
+      for (const d of data.datasets || []) {
+        const opt = document.createElement('option');
+        opt.value = d.id;
+        opt.textContent = d.title || d.id;
+        sel.appendChild(opt);
+      }
+      if (!sel.options.length) setStatus('No datasets in catalog');
+    }
+
+    async function loadSelected() {
+      const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+      const id = document.getElementById('dataset').value;
+      if (!id) return setStatus('Pick a dataset');
+      const res = await fetch(base + '/api/layers/' + encodeURIComponent(id));
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      drawDoc(await res.json());
+    }
+
+    document.getElementById('reload').onclick = async () => {
+      try {
+        await refreshList();
+        await loadSelected();
+      } catch (e) { setStatus(String(e)); }
+    };
+    document.getElementById('dataset').onchange = () => loadSelected().catch(e => setStatus(String(e)));
+    document.getElementById('expand').onclick = () => {
+      window.open('index.html', '_blank');
+    };
+
+    refreshList().then(loadSelected).catch(e => setStatus(String(e) + ' — start catalog API first'));
+  </script>
+</body>
+</html>
