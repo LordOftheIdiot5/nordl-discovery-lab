@@ -26,47 +26,34 @@ Status: research prototype. Not a replacement claim for production GIS yet.
 
 | Mode | When | Renderer path |
 |------|------|----------------|
-| `planar2d` | Local metric or projected engineering views | Canvas / SVG / MapLibre (projected) |
-| `scene3d` | Terrain mesh, infrastructure extrusion, local site | Three.js / glTF from GeoEngine |
-| `globe` | Planetary / country / maritime context | Globe (e.g. MapLibre globe or custom) |
+| `planar2d` | Local metric or projected engineering views | `shared/viewer/index.html` |
+| `scene3d` | Terrain mesh, infrastructure extrusion, local site | `shared/viewer/scene3d.html` (Three.js) |
+| `globe` | Planetary / country / maritime context | Needs placement; MapLibre/globe adapter later |
 
-Layer documents declare optional `views_preferred`: list of modes that make
-sense. Renderers ignore layers that are not meaningful in their mode (e.g.
-local-metre feeder on a globe without a placement transform).
+### Placement anchors
 
-Placement transform (future):
+Local-metric documents may include:
 
-```text
-layer.domain + optional anchor (lon, lat, heading) → world pose
+```json
+"placement": {
+  "lon_deg": 5.0,
+  "lat_deg": 60.0,
+  "heading_deg": 0.0,
+  "source": "synthetic demo",
+  "license": "original",
+  "method": "equirectangular_small_site"
+}
 ```
 
-Until anchors exist, local_metric layers stay in planar2d / local scene3d only.
+`shared/geoengine/placement.py` converts local `(x, y)` metres ↔ lon/lat for
+small sites. Without placement, layers remain planar2d / local scene3d only.
+Demo anchors are **synthetic** and must not be treated as real facility locations.
 
 ---
 
 ## Catalog + thin API
 
-`nordl.catalog.v0` lists datasets the dashboard can fetch:
-
-```json
-{
-  "schema": "nordl.catalog.v0",
-  "title": "Nordl map catalog",
-  "datasets": [
-    {
-      "id": "demo-combined-v0",
-      "title": "Combined energy + drift demo",
-      "path": "combined/layer.json",
-      "domains": ["energy", "maritime"],
-      "views_preferred": ["planar2d", "scene3d"],
-      "source": "synthetic demo",
-      "license": "original"
-    }
-  ]
-}
-```
-
-HTTP (local research server):
+`nordl.catalog.v0` lists datasets. HTTP research server:
 
 | Method | Path | Purpose |
 |--------|------|---------|
@@ -75,42 +62,42 @@ HTTP (local research server):
 | GET | `/api/layers` | Dataset summaries |
 | GET | `/api/layers/{id}` | Full `nordl.layer.v0` document |
 
-No auth in the prototype server. Production needs Nordl Access / policy gates.
+```bash
+python shared/geoengine/demo_combined.py /tmp/nordl-map-demo
+python shared/geoengine/serve_catalog.py /tmp/nordl-map-demo --port 8765
+```
 
 ---
 
 ## Connecting Stockwatch-style intelligence maps
 
-Stockwatch company relationship / intelligence maps are **one consumer** of the
-same layer model:
+Use `shared/geoengine/intelligence_export.py`:
+
+```python
+from intelligence_export import export_intelligence_layer
+doc = export_intelligence_layer(issuers, relationships, source="stockwatch-export", license="...")
+```
 
 | Stockwatch concept | Map system layer |
 |--------------------|------------------|
-| Issuer pin | `point` feature with issuer id |
-| Ownership / contract edge | `line` or `network` edge with evidence properties |
-| Evidence gap | feature property + optional style_hint |
-| Sector filter | client-side filter on properties |
+| Issuer pin | `point` feature |
+| Ownership / contract edge | `line` (or network edge) |
+| Evidence gap | feature property |
+| Sector filter | client-side property filter |
 
-Do **not** embed Stockwatch business logic in GeoEngine. Export or publish a
-`nordl.layer.v0` snapshot (or live API later) so the map system stays generic.
-
-Same pattern for Sentinel evidence, Energy projects, and user-drawn overlays.
+Do **not** embed Stockwatch business logic in GeoEngine.
 
 ---
 
 ## Why this can be easier than “all map services”
 
-Commercial stacks optimize general GIS. Nordl optimizes:
+- One JSON contract from research scripts to dashboard
+- Calculation modules emit layers; viewers only render
+- Explicit rights / provenance
+- View switching without re-modelling data
+- Offline-first demos
 
-- **One JSON contract** from research scripts to dashboard
-- **Calculation modules** (drift, feeder flows, later load-flow) that emit layers
-- **Explicit rights** so public pages never leak sensitive archaeology or
-  unvalidated MH370 claims
-- **View switching** without re-modelling data
-- **Offline-first demos** (canvas viewer + static catalog)
-
-External services (MapLibre, globe tiles, geocoders) remain **optional adapters**,
-not the source of truth.
+External services remain **optional adapters**, not the source of truth.
 
 ---
 
@@ -119,19 +106,19 @@ not the source of truth.
 | Piece | Location |
 |-------|----------|
 | Layer schema | `shared/LAYER-SCHEMA.md` |
-| Spatial primitives | `shared/SPATIAL-PRIMITIVES.md` |
-| GeoEngine core | `shared/geoengine/` |
+| Placement | `shared/geoengine/placement.py` |
+| Intelligence export | `shared/geoengine/intelligence_export.py` |
 | Combined demo | `shared/geoengine/demo_combined.py` |
-| Catalog builder | `shared/geoengine/catalog.py` |
-| Thin API server | `shared/geoengine/serve_catalog.py` |
+| Catalog API | `shared/geoengine/serve_catalog.py` |
 | Planar viewer | `shared/viewer/index.html` |
-| Architecture (this file) | `shared/MAP-SYSTEM.md` |
+| Scene3d viewer | `shared/viewer/scene3d.html` |
+| Architecture | this file |
 
 ---
 
 ## Next engineering steps
 
-1. Anchor / CRS placement so local layers can appear on a globe.
-2. Three.js scene3d path from GeoEngine mesh + network.
-3. Live publish hook from Stockwatch intelligence export.
-4. Policy filter for public vs private layer sets.
+1. Globe adapter that consumes `placement` + layer JSON
+2. Terrain mesh into scene3d from GeoEngine `Terrain.mesh()`
+3. Stockwatch live export path into catalog
+4. Policy filter for public vs private layer sets
