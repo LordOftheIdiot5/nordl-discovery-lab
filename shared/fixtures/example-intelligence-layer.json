@@ -1,0 +1,80 @@
+{
+  "schema": "nordl.layer.v0",
+  "id": "example-intelligence-v0",
+  "title": "Synthetic issuer relationship sketch",
+  "domain": {
+    "kind": "local_metric",
+    "unit": "m",
+    "axis": "x_east_y_north",
+    "crs": null,
+    "origin_note": "Abstract layout for UI demos — not geography"
+  },
+  "source": "synthetic fixture",
+  "license": "original",
+  "modules": ["markets", "intelligence"],
+  "views_preferred": ["planar2d"],
+  "layers": [
+    {
+      "id": "issuers",
+      "title": "Issuers",
+      "type": "point",
+      "source": "synthetic fixture",
+      "license": "original",
+      "style_hint": { "color": "#9b59b6" },
+      "features": [
+        {
+          "id": "issuer-a",
+          "geometry": { "type": "point", "coordinates": [10, 40] },
+          "properties": { "label": "Issuer A", "sector": "energy" },
+          "source": "synthetic fixture",
+          "license": "original"
+        },
+        {
+          "id": "issuer-b",
+          "geometry": { "type": "point", "coordinates": [80, 10] },
+          "properties": { "label": "Issuer B", "sector": "industrials" },
+          "source": "synthetic fixture",
+          "license": "original"
+        },
+        {
+          "id": "issuer-c",
+          "geometry": { "type": "point", "coordinates": [50, 70] },
+          "properties": { "label": "Issuer C", "sector": "energy" },
+          "source": "synthetic fixture",
+          "license": "original"
+        }
+      ]
+    },
+    {
+      "id": "relationships",
+      "title": "Documented relationships",
+      "type": "line",
+      "source": "synthetic fixture",
+      "license": "original",
+      "style_hint": { "color": "#8e44ad", "width": 2 },
+      "features": [
+        {
+          "id": "rel-ab",
+          "geometry": { "type": "line", "coordinates": [[10, 40], [80, 10]] },
+          "properties": {
+            "kind": "contract",
+            "evidence": "synthetic",
+            "note": "Placeholder for Stockwatch-style evidence edges"
+          },
+          "source": "synthetic fixture",
+          "license": "original"
+        },
+        {
+          "id": "rel-ac",
+          "geometry": { "type": "line", "coordinates": [[10, 40], [50, 70]] },
+          "properties": {
+            "kind": "ownership",
+            "evidence": "synthetic"
+          },
+          "source": "synthetic fixture",
+          "license": "original"
+        }
+      ]
+    }
+  ]
+}
