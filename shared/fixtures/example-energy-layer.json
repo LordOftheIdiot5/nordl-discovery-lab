@@ -99,8 +99,8 @@
             ],
             "edges": [
               { "id": "e1", "from": "src", "to": "tx1", "properties": { "voltage_kv": 11, "flow_demo": 30.0, "flow_note": "synthetic tree allocation only" } },
-              { "id": "e2", "from": "tx1", "to": "load_a", "properties": { "voltage_kv": 11, "flow_demo": -10.0, "flow_note": "synthetic tree allocation only" } },
-              { "id": "e3", "from": "tx1", "to": "load_b", "properties": { "voltage_kv": 11, "flow_demo": -20.0, "flow_note": "synthetic tree allocation only" } }
+              { "id": "e2", "from": "tx1", "to": "load_a", "properties": { "voltage_kv": 11, "flow_demo": 10.0, "flow_note": "synthetic tree allocation only" } },
+              { "id": "e3", "from": "tx1", "to": "load_b", "properties": { "voltage_kv": 11, "flow_demo": 20.0, "flow_note": "synthetic tree allocation only" } }
             ]
           },
           "properties": { "purpose": "demo connectivity only" },
