@@ -4,7 +4,7 @@ Usage (from repo root):
     python shared/geoengine/demo_combined.py /tmp/nordl-map-demo
 
 Writes:
-    layer.json       — combined nordl.layer.v0
+    layer.json       — combined nordl.layer.v0 (with optional placement)
     catalog.json     — nordl.catalog.v0 entry for this dataset
     summary.json
 """
@@ -16,6 +16,7 @@ from pathlib import Path
 from demo_drift import build_field, track
 from demo_energy import build_document as build_energy_document, build_feeder
 from network import proportional_injection_flows
+from placement import PlacementAnchor, local_to_lonlat
 from validate_layer import validate_document
 
 
@@ -42,7 +43,7 @@ def build_drift_layers():
         "source": "synthetic demo",
         "license": "original",
         "style_hint": {"color": "#3498db"},
-        "views_preferred": ["planar2d", "scene3d"],
+        "views_preferred": ["planar2d", "scene3d", "globe"],
         "features": [{
             "id": "ensemble",
             "geometry": {"type": "particles", "items": particle_items},
@@ -67,9 +68,22 @@ def run(destination: str):
     flows = proportional_injection_flows(network, injections)
     energy_doc = build_energy_document(network, flows)
     for layer in energy_doc["layers"]:
-        layer["views_preferred"] = ["planar2d", "scene3d"]
+        layer["views_preferred"] = ["planar2d", "scene3d", "globe"]
 
     drift_layers, drift_meta = build_drift_layers()
+
+    # Synthetic open-ocean anchor for demo pose only — not a real facility.
+    anchor = PlacementAnchor(
+        lon_deg=5.0,
+        lat_deg=60.0,
+        heading_deg=0.0,
+        source="synthetic demo",
+        license="original",
+    )
+    sample_lonlat = {
+        nid: list(local_to_lonlat(anchor, n.x, n.y))
+        for nid, n in network.node_map().items()
+    }
 
     combined = {
         "schema": "nordl.layer.v0",
@@ -80,11 +94,13 @@ def run(destination: str):
             "unit": "m",
             "axis": "x_east_y_north",
             "crs": None,
-            "origin_note": "Shared synthetic local domain for planar demos",
+            "origin_note": "Shared synthetic local domain; placement is demo-only",
+            "placement": anchor.to_dict(),
         },
+        "placement": anchor.to_dict(),
         "source": "synthetic demo",
         "license": "original",
-        "views_preferred": ["planar2d", "scene3d"],
+        "views_preferred": ["planar2d", "scene3d", "globe"],
         "modules": ["energy", "maritime"],
         "layers": energy_doc["layers"] + drift_layers,
     }
@@ -109,6 +125,7 @@ def run(destination: str):
             "views_preferred": combined["views_preferred"],
             "source": combined["source"],
             "license": combined["license"],
+            "has_placement": True,
         }],
     }
     (out / "catalog.json").write_text(json.dumps(catalog, indent=2), encoding="utf-8")
@@ -118,6 +135,8 @@ def run(destination: str):
         "layer_ids": [L["id"] for L in combined["layers"]],
         "flows": flows,
         "drift_endpoints": drift_meta["endpoints"],
+        "placement": anchor.to_dict(),
+        "sample_node_lonlat": sample_lonlat,
         "layer": str(layer_path),
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
