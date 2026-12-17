@@ -28,7 +28,9 @@
   <header>
     <h1>Nordl map viewer</h1>
     <span class="meta">planar2d · catalog · offline</span>
+    <a href="map_widget.html">widget</a>
     <a href="scene3d.html">scene3d</a>
+    <a href="globe.html">globe</a>
     <button type="button" id="fit">Fit</button>
     <span id="status">Load a catalog API or layer.json</span>
   </header>
@@ -37,14 +39,14 @@
       <h2>Catalog API</h2>
       <input type="text" id="apiBase" value="http://127.0.0.1:8765" placeholder="http://127.0.0.1:8765" />
       <button type="button" id="loadCatalog">List layers</button>
-      <select id="datasetSelect" size="4"></select>
+      <select id="datasetSelect" size="6"></select>
       <button type="button" id="loadDataset" class="secondary">Open selected</button>
       <h2>File</h2>
       <input type="file" id="file" accept="application/json,.json" />
       <h2>Layers</h2>
-      <div id="layers"><div class="hint">Energy, drift, intelligence overlays toggle here.</div></div>
-      <h2>Views</h2>
-      <div class="hint">planar2d here · <a href="scene3d.html">scene3d</a> · globe via placement lon/lat (adapter next).</div>
+      <div id="layers"><div class="hint">Energy, maritime, intelligence overlays toggle here.</div></div>
+      <h2>Deep link</h2>
+      <div class="hint">Supports <code>?api=…&dataset=…</code> from the map widget Expand button.</div>
     </aside>
     <canvas id="c" width="1200" height="800"></canvas>
   </div>
@@ -150,6 +152,23 @@
       const width = (layer.style_hint && layer.style_hint.width) || 2;
       for (const f of layer.features || []) {
         const g = f.geometry || {};
+        if (g.type === 'polygon') {
+          const coords = g.coordinates || [];
+          if (coords.length < 3) continue;
+          ctx.beginPath();
+          coords.forEach((p, i) => {
+            const [sx, sy] = worldToScreen(p[0], p[1]);
+            if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+          });
+          ctx.closePath();
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.25;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.stroke();
+        }
         if (g.type === 'line') {
           const coords = g.coordinates || [];
           if (coords.length < 2) continue;
@@ -283,6 +302,7 @@
   document.getElementById('fit').addEventListener('click', fit);
   document.getElementById('loadCatalog').addEventListener('click', () => loadCatalog().catch(e => { status.textContent = String(e); }));
   document.getElementById('loadDataset').addEventListener('click', () => loadSelectedDataset().catch(e => { status.textContent = String(e); }));
+  datasetSelect.addEventListener('dblclick', () => loadSelectedDataset().catch(e => { status.textContent = String(e); }));
 
   let dragging = false, lastX = 0, lastY = 0;
   canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
@@ -308,6 +328,21 @@
   }, { passive: false });
 
   resize();
+
+  // Deep link from map widget: ?api=&dataset=
+  (async function bootFromQuery() {
+    const q = new URLSearchParams(location.search);
+    if (q.get('api')) document.getElementById('apiBase').value = q.get('api');
+    try {
+      await loadCatalog();
+      if (q.get('dataset')) {
+        datasetSelect.value = q.get('dataset');
+        await loadSelectedDataset();
+      }
+    } catch (e) {
+      if (q.get('api') || q.get('dataset')) status.textContent = String(e);
+    }
+  })();
   </script>
 </body>
 </html>
