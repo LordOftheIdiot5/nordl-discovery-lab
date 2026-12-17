@@ -11,9 +11,9 @@
     h1 { font-size: 1rem; margin: 0; }
     .meta { opacity: 0.75; font-size: 0.85rem; }
     a { color: #7fdbff; }
-    button, input { font: inherit; }
+    button, input, select { font: inherit; }
     button { background: #1d4f91; color: #fff; border: 0; border-radius: 6px; padding: 0.35rem 0.7rem; cursor: pointer; }
-    input[type=text] { background: #1a2330; color: inherit; border: 1px solid #314256; border-radius: 6px; padding: 0.35rem 0.5rem; min-width: 160px; }
+    input[type=text], select { background: #1a2330; color: inherit; border: 1px solid #314256; border-radius: 6px; padding: 0.35rem 0.5rem; min-width: 140px; }
     #status { font-size: 0.8rem; opacity: 0.85; }
     #hud { position: absolute; right: 1rem; top: 4rem; width: 260px; background: #0f1724cc; border: 1px solid #243041; border-radius: 10px; padding: 0.75rem; font-size: 0.85rem; line-height: 1.4; }
   </style>
@@ -29,20 +29,23 @@
 <body>
   <header>
     <h1>Nordl globe</h1>
-    <span class="meta">prototype · layer + placement · Live/Intelligence path</span>
+    <span class="meta">placement → sphere · Live/Intelligence path</span>
+    <a href="map_widget.html">widget</a>
     <a href="index.html">planar2d</a>
     <a href="scene3d.html">scene3d</a>
     <input type="text" id="apiBase" value="http://127.0.0.1:8765" />
-    <button type="button" id="fromApi">Load demo-combined-v0</button>
+    <select id="datasetSelect"></select>
+    <button type="button" id="fromApi">Load</button>
     <input type="file" id="file" accept="application/json,.json" />
     <span id="status">Load a layer with placement</span>
   </header>
-  <div id="hud">Uses document <code>placement</code> to put local metric points on the sphere. Demo anchors are synthetic. Production Live/Intelligence keep richer basemaps; this is the shared data path.</div>
+  <div id="hud">Uses document <code>placement</code> to put local metric geometry on the sphere. Supports <code>?api=&dataset=</code> from the map widget.</div>
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
     const status = document.getElementById('status');
+    const datasetSelect = document.getElementById('datasetSelect');
     const R = 100;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x05080f);
@@ -95,7 +98,6 @@
       );
     }
 
-    // Same small-site formula as placement.py (equirectangular)
     function localToLonLat(placement, x, y) {
       const EARTH = 6371000;
       const h = (placement.heading_deg || 0) * Math.PI / 180;
@@ -146,7 +148,7 @@
             addMarker(lon, lat, color);
             n++;
           }
-          if (g.type === 'line' && g.coordinates && g.coordinates.length >= 2) {
+          if ((g.type === 'line' || g.type === 'polygon') && g.coordinates && g.coordinates.length >= 2) {
             for (let i = 0; i < g.coordinates.length - 1; i++) {
               const a = localToLonLat(placement, g.coordinates[i][0], g.coordinates[i][1]);
               const b = localToLonLat(placement, g.coordinates[i + 1][0], g.coordinates[i + 1][1]);
@@ -170,10 +172,32 @@
           }
         }
       }
-      // Look toward anchor
       const focus = lonLatToVec(placement.lon_deg, placement.lat_deg, 0);
       controls.target.copy(focus.multiplyScalar(0.15));
-      status.textContent = `${doc.title || doc.id} · ${n} points · anchor ${placement.lat_deg}, ${placement.lon_deg} (demo)`;
+      status.textContent = `${doc.title || doc.id} · ${n} points · anchor ${placement.lat_deg}, ${placement.lon_deg}`;
+    }
+
+    async function listDatasets() {
+      const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+      const res = await fetch(base + '/api/layers');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      datasetSelect.innerHTML = '';
+      for (const ds of data.datasets || []) {
+        const opt = document.createElement('option');
+        opt.value = ds.id;
+        opt.textContent = ds.title || ds.id;
+        datasetSelect.appendChild(opt);
+      }
+    }
+
+    async function loadSelected() {
+      const id = datasetSelect.value;
+      if (!id) return;
+      const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+      const res = await fetch(base + '/api/layers/' + encodeURIComponent(id));
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      loadDoc(await res.json());
     }
 
     document.getElementById('file').addEventListener('change', async (ev) => {
@@ -183,11 +207,9 @@
       catch (e) { status.textContent = 'Parse error'; }
     });
     document.getElementById('fromApi').addEventListener('click', async () => {
-      const base = document.getElementById('apiBase').value.replace(/\/$/, '');
       try {
-        const res = await fetch(base + '/api/layers/demo-combined-v0');
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        loadDoc(await res.json());
+        await listDatasets();
+        await loadSelected();
       } catch (e) { status.textContent = String(e); }
     });
 
@@ -201,6 +223,20 @@
       requestAnimationFrame(animate);
       controls.update();
       renderer.render(scene, camera);
+    })();
+
+    (async function boot() {
+      const q = new URLSearchParams(location.search);
+      if (q.get('api')) document.getElementById('apiBase').value = q.get('api');
+      try {
+        await listDatasets();
+        if (q.get('dataset')) {
+          datasetSelect.value = q.get('dataset');
+          await loadSelected();
+        }
+      } catch (e) {
+        if (q.get('api') || q.get('dataset')) status.textContent = String(e);
+      }
     })();
   </script>
 </body>
