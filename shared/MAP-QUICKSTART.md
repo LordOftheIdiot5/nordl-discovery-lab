@@ -18,7 +18,18 @@ Datasets:
 | `intelligence-snapshot-v0` | Relationships |
 | `maritime-investigation-snapshot-v0` | Residual / attention (method demo) |
 
-## 2. Optional: merge MH370 registry export
+## 2. Expand flow (widget → full viewer)
+
+From the widget, **Expand planar** / **Expand globe** opens:
+
+```text
+index.html?api=http://127.0.0.1:8765&dataset=<id>
+globe.html?api=http://127.0.0.1:8765&dataset=<id>
+```
+
+Both viewers list the catalog and auto-load the selected dataset.
+
+## 3. Optional: merge MH370 registry export
 
 ```bash
 # in nordl-mh370-research
@@ -37,14 +48,15 @@ python shared/geoengine/publish_production_demo.py /tmp/nordl-prod-catalog \
   --import-layer /tmp/mh370-registry-map/layer.json
 ```
 
-## 3. Full viewers
+## 4. Viewers
 
-- `viewer/index.html` — planar2d
-- `viewer/scene3d.html` — local 3D
-- `viewer/globe.html` — placement → sphere
+| File | Role |
+|------|------|
+| `map_widget.html` | One-style card |
+| `index.html` | planar2d + layer toggles |
+| `scene3d.html` | local 3D |
+| `globe.html` | placement on sphere |
 
-Widget “Expand” opens planar/globe with `?api=&dataset=` query params (viewers may ignore until wired).
-
-## 4. Production intent
+## 5. Production intent
 
 Replace synthetic builders with live Energy / Stockwatch / Live desk exporters that write the same `nordl.layer.v0` files into a catalog directory (or object store) behind the same API + ACL.
